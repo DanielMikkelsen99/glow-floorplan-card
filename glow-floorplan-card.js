@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.8.0";
+const VERSION = "1.8.1";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -1342,7 +1342,9 @@ class Renderer {
     const az = s && Number(s.attributes.azimuth);
     const el = s && Number(s.attributes.elevation);
     if (!s || isNaN(az) || isNaN(el) || el <= 1) return null;
-    const th = ((az - (Number(this.c.north) || 0)) * Math.PI) / 180;
+    // The azimuth is measured clockwise from north, and north itself points
+    // `north` degrees clockwise from up on the plan, so the two add up.
+    const th = ((az + (Number(this.c.north) || 0)) * Math.PI) / 180;
     const toSun = [Math.sin(th), -Math.cos(th)];
     const len = Math.max(0.3, Math.min(1.6, 1 / Math.tan((el * Math.PI) / 180)));
     return { toSun, el, dir: [-toSun[0] * len, -toSun[1] * len] };
