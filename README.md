@@ -23,7 +23,7 @@ A floor plan card for Home Assistant where every room **glows in the real colour
 
 ### Highlights
 
-- **Real light in 3D.** Lamps light the floor, walls and furniture of their own room in their real colour, strongest close to the lamp. Light never leaks through a wall.
+- **Real light in 3D.** Each lamp throws a soft pool of light in its real colour, paler and brighter at the centre and fading out, and lights the walls and furniture of its own room. Light never leaks through a wall.
 - **Real sun.** By day, shadows fall where the sun really is (`sun.sun`), and sunlight shines through your windows onto the floor.
 - **Turn and zoom.** Drag sideways to turn the house, pinch (or Ctrl + scroll) to zoom, twist with two fingers. A vertical swipe still scrolls the page.
 - **2D and 3D** with real furniture, doors and windows, stairs, floors and materials.
@@ -70,6 +70,8 @@ type: custom:glow-floorplan-card
 size: [850, 1250]            # canvas units (width, height)
 theme: auto                  # auto (follows sun.sun) | day | night
 glow_strength: 1             # 0–1.5
+glow_radius: 130             # size of the pool of light around a lamp (grows with brightness)
+floor_default: auto          # auto | none | carpet | tiles | klinker | wood | herringbone | laminate
 rooms:
   - name: Living room
     points: [[260, 525], [597, 525], [597, 910], [260, 910]]
@@ -128,7 +130,7 @@ The editor has five tabs:
 | `lights` | Extra lights that glow from the room centre (lamps placed as devices are picked up automatically) |
 | `entity`, `tap_action`, `hold_action` | Make the room itself tappable |
 | `tap_devices` | `false` makes a tap use only `entity` instead of every light in the room |
-| `floor` | Floor material: `carpet` (gulvtæppe), `tiles` (fliser), `klinker`, `wood` (plank floor), `herringbone` (sildeben) or `laminate`. Shown in 2D and 3D, by day and at night; the light glow still lies on top. Pick it under **Gulv** in the room editor |
+| `floor` | Floor material: `carpet` (gulvtæppe), `tiles` (fliser), `klinker`, `wood` (plank floor), `herringbone` (sildeben), `laminate`, or `none` for a plain floor. Boards have their own shade, grain and staggered joints; tiles have grout. Without `floor`, bathrooms, toilets and utility rooms (by name: bad, wc, toilet, bryggers, vaskerum …) get tiles and every other room a plank floor; change that with `floor_default` (`none` keeps the old plain floors). Pick it under **Gulv** in the room editor |
 
 **Tapping a room** switches all its lights as one: if any is on, all go off; otherwise all go on. The lights are the room's own `entity` (if it is a light or switch), its `lights`, and every device that glows (lights, and anything with `glow: true`) whose icon stands inside the room. Move a lamp's icon to another room and it is switched with that room from then on. A room with its own `tap_action` keeps that action. Holding a room opens its entity, or its first light.
 
@@ -169,11 +171,13 @@ Without a sensor a door is drawn closed with a dashed arc that shows how it open
 furniture:
   - type: double_bed     # single_bed, double_bed, sofa_2, sofa_3, sofa_corner, armchair,
     x: 362               # dining_table, coffee_table, dresser, cabinet, toilet, shower,
-    y: 125               # kitchen_counter
+    y: 125               # kitchen_counter, nightstand, bathtub, sink, bookshelf, crib, plant, rug
     w: 150               # optional, defaults per type
     h: 165
     rotation: 90         # degrees, about the centre
 ```
+
+`nightstand` (natbord with a small lamp), `bathtub`, `sink` (washbasin on a cabinet), `bookshelf` (shelves full of books), `crib` (tremmeseng with bars), `plant` (potted plant with leaves) and `rug` (lies flat on the floor under the other furniture; never moved by `avoid_overlap`).
 
 More types: `stairs` (stairs going up: an arrow pointing up, real steps in 3D), `stairs_down` (stairs going down: an opening in the floor with steps that sink into it in 3D), `washing_machine`, `dryer`, `desk` (with an office chair).
 

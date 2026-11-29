@@ -88,7 +88,7 @@ Editoren har faner øverst:
 | **Enheder** | Træk ikoner på plads. Klik på et ikon for at vælge entitet, ikon og hvad der sker ved tryk. **+ Måling** tilføjer en værdi-chip, fx temperatur. |
 | **Rum** | Klik på et rum og træk i hjørnerne. Den blå prik flytter navnet. Tilføj eller fjern hjørner for L-formede rum. Hjørner snapper til naborum; hold **Alt** for at flytte frit. |
 | **Åbninger** | Fjern væggen mellem to rum (fx stue og spisestue). |
-| **Møbler** | Vælg et møbel, træk det på plads, ændr størrelse med den blå prik og drej i trin på 90°. Blandt møblerne er *Trappe op*, *Trappe ned* og *Fjernsyn*. |
+| **Møbler** | Vælg et møbel, træk det på plads, ændr størrelse med den blå prik og drej i trin på 90°. Blandt møblerne er *Trappe op*, *Trappe ned*, *Fjernsyn*, *Natbord*, *Badekar*, *Håndvask*, *Reol*, *Tremmeseng*, *Plante* og *Tæppe (gulv)*. |
 | **Døre & vinduer** | Tegn døre og vinduer i væggene. Den orange ende er hængslet. Kobl en sensor på, så døren tegnes åben, når den er åben. **↻ Drej 90°** drejer døren, vinduet eller åbningen. Typen *Åbning (uden dør)* gør en dør til et hul i væggen, og **Gør til dør** gør det modsatte. |
 | **Kortindstillinger** | Størrelse på tegnefladen, tema (auto/dag/nat), glødstyrke og 3D-indstillinger. |
 
@@ -130,6 +130,10 @@ Et tryk på et rum tænder eller slukker alle lamper i rummet samlet: er én tæ
 ### Gulv i rummene
 
 Under **Gulv** i rum-panelet vælges gulvtæppe, fliser, klinker, træ (plankegulv), sildeben eller laminat. Gulvet vises i 2D og 3D, om dagen og om natten, og lyset fra lamperne ligger stadig hen over.
+
+Står gulvet på **Automatisk**, får badeværelser, toiletter og bryggers (ud fra navnet) fliser, og alle andre rum får plankegulv. **Intet (ensfarvet)** giver det gamle ensfarvede gulv. Vil du ændre standarden for hele kortet, sæt `floor_default` (fx `none` eller `laminate`).
+
+Hver lampe kaster en blød lysplet, der er lysest i midten og klinger ud mod kanten; jo højere lysstyrke, jo større plet. Størrelsen justeres med `glow_radius` (standard 130).
 
 ### Fjernsyn, der lyser
 
