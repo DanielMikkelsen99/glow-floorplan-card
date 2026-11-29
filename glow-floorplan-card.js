@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -397,7 +397,7 @@ const FURNITURE = {
   coffee_table: { name: "Sofabord", w: 95, h: 50, z: 32 },
   dresser: { name: "Kommode", w: 85, h: 40, z: 70 },
   cabinet: { name: "Skab", w: 85, h: 50, z: 150 },
-  toilet: { name: "Toilet", w: 35, h: 55, z: 35 },
+  toilet: { name: "Toilet", w: 35, h: 55, z: 33 },
   shower: { name: "Bruser", w: 75, h: 75, z: 3 },
   kitchen_counter: { name: "Køkkenbord", w: 200, h: 50, z: 75 },
   washing_machine: { name: "Vaskemaskine", w: 50, h: 50, z: 70 },
@@ -412,6 +412,18 @@ const FURNITURE = {
   crib: { name: "Tremmeseng", w: 62, h: 120, z: 80 },
   plant: { name: "Plante", w: 38, h: 38, z: 85, plant: true },
   rug: { name: "Tæppe (gulv)", w: 200, h: 140, z: 1, flat: true },
+  shower_cabin: { name: "Brusekabine", w: 75, h: 75, z: 165 },
+  washbasin: { name: "Håndvask (væghængt)", w: 50, h: 38, z: 72 },
+  counter: { name: "Køkkenbord (tomt)", w: 200, h: 50, z: 75 },
+  kitchen_island: { name: "Køkkenø", w: 220, h: 95, z: 75 },
+  bar_stool: { name: "Barstol", w: 32, h: 32, z: 62 },
+  fridge: { name: "Køleskab (højt)", w: 50, h: 52, z: 150 },
+  tv_bench: { name: "TV-bord", w: 150, h: 35, z: 40 },
+  floor_lamp: { name: "Standerlampe", w: 36, h: 36, z: 135 },
+  side_table: { name: "Sidebord", w: 40, h: 40, z: 45 },
+  bench: { name: "Bænk", w: 110, h: 32, z: 38 },
+  desk_simple: { name: "Skrivebord (uden stol)", w: 120, h: 60, z: 60 },
+  office_chair: { name: "Kontorstol", w: 50, h: 50, z: 82 },
 };
 
 /**
@@ -428,8 +440,8 @@ const FLOORS = {
 };
 
 const FURN_PALETTE = {
-  day: { fur: "#fbfaf8", line: "#bdb6ab", accent: "#e9e5df", soft: "#f6f4f0", wood: "#d2aa7c", metal: "#c9ccd1", side: "#e4e1dc", side2: "#d4d0ca", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#bb9165", woodSide2: "#a98055", fabric: "#e8e4dd", fabricSide: "#d8d3cb", fabricSide2: "#c9c3ba", leg: "#5f5146", linen: "#ffffff", linenSide: "#eceae6", linenSide2: "#dfdcd7", throw: "#8e949d", throwSide: "#7b818a", throwSide2: "#6d737c", pot: "#c98a63", potSide: "#b07650", potSide2: "#9c6744", leaf: "#6f9a5b", leaf2: "#55804a", leaf3: "#8db574", rug: "#cfc6b8", rugEdge: "#b9ae9d", water: ["#bcd9ea", "#a9cbe0", "#98bdd4"], book: ["#7d8fa6", "#b9785f", "#d7c28f", "#7f9c84", "#a97f9b"] },
-  night: { fur: "#5e5851", line: "#7d746a", accent: "#524c46", soft: "#58524c", wood: "#6a5644", metal: "#6b655e", side: "#4b4641", side2: "#413c38", screen: "#1a1a1c", screenEdge: "#3e3b38", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#5b554f", fabricSide: "#4e4944", fabricSide2: "#45403b", leg: "#2c2620", linen: "#6c665f", linenSide: "#5e5852", linenSide2: "#544e48", throw: "#43403c", throwSide: "#393634", throwSide2: "#312f2d", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5a66", "#41505c", "#3a4752"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
+  day: { fur: "#fbfaf8", line: "#bdb6ab", accent: "#e9e5df", soft: "#f6f4f0", wood: "#d2aa7c", metal: "#c9ccd1", side: "#e4e1dc", side2: "#d4d0ca", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#bb9165", woodSide2: "#a98055", fabric: "#e8e4dd", fabricSide: "#d8d3cb", fabricSide2: "#c9c3ba", leg: "#5f5146", linen: "#ffffff", linenSide: "#eceae6", linenSide2: "#dfdcd7", throw: "#8e949d", throwSide: "#7b818a", throwSide2: "#6d737c", pot: "#c98a63", potSide: "#b07650", potSide2: "#9c6744", leaf: "#6f9a5b", leaf2: "#55804a", leaf3: "#8db574", rug: "#cfc6b8", rugEdge: "#b9ae9d", water: ["#bcd9ea", "#a9cbe0", "#98bdd4"], glass: ["#dff0fa", "#cfe6f6", "#bcdcf0", "#a9c8dd"], book: ["#7d8fa6", "#b9785f", "#d7c28f", "#7f9c84", "#a97f9b"] },
+  night: { fur: "#5e5851", line: "#7d746a", accent: "#524c46", soft: "#58524c", wood: "#6a5644", metal: "#6b655e", side: "#4b4641", side2: "#413c38", screen: "#1a1a1c", screenEdge: "#3e3b38", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#5b554f", fabricSide: "#4e4944", fabricSide2: "#45403b", leg: "#2c2620", linen: "#6c665f", linenSide: "#5e5852", linenSide2: "#544e48", throw: "#43403c", throwSide: "#393634", throwSide2: "#312f2d", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5a66", "#41505c", "#3a4752"], glass: ["#6c7f8a", "#56697a", "#4c5e6e", "#7d909c"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
 };
 
 /** Colours for a 3D furniture part by material. */
@@ -446,6 +458,8 @@ function partColors(kind, q) {
     case "throw": return { top: q.throw, side: q.throwSide, side2: q.throwSide2, edge: "none", tex: "fabric" };
     case "pot": return { top: q.potSide2, side: q.pot, side2: q.potSide, edge: "none" };
     case "white": return { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
+    case "glass": return { top: q.glass[0], side: q.glass[1], side2: q.glass[2], edge: q.glass[3], glass: true };
+    case "steel": return { top: q.metal, side: q.metal, side2: q.leg, edge: "none" };
     case "water": return { top: q.water[0], side: q.water[1], side2: q.water[2], edge: "none" };
     case "book0": case "book1": case "book2": case "book3": case "book4": {
       const c = q.book[Number(kind.slice(4))];
@@ -659,6 +673,106 @@ function furniture3dParts(type, w, h, z, q) {
         add(x0, p, x1, h - p, z - 4, z, "wood");
         for (let y = p + 4; y < h - p - 2; y += 8) add(x0, y, x1, y + 2, 30, z - 4, "wood");
       }
+      return P;
+    }
+    case "toilet":
+      // Cistern against the wall, a narrow foot, the bowl and the seat on top.
+      add(w * 0.06, 0, w * 0.94, h * 0.3, z * 0.35, z * 2.1, "white");
+      add(w * 0.3, h * 0.32, w * 0.7, h * 0.85, 0, z * 0.7, "white");
+      add(w * 0.08, h * 0.3, w * 0.92, h, z * 0.7, z * 0.94, "white");
+      add(w * 0.08, h * 0.3, w * 0.92, h, z * 0.94, z, "soft");
+      return P;
+    case "shower":
+    case "shower_cabin": {
+      // Tray, glass walls on the open front and right side, a rail with a shower head at the back.
+      const tz = type === "shower" ? z : 5;
+      add(0, 0, w, h, 0, tz, "white");
+      if (type === "shower_cabin") {
+        add(0, h - 1.5, w, h, tz, z, "glass");
+        add(w - 1.5, 0, w, h - 1.5, tz, z, "glass");
+        add(0, h - 2, w, h, z - 2, z, "steel");
+        add(w - 2, 0, w, h, z - 2, z, "steel");
+      }
+      const rz = type === "shower" ? 165 : z;
+      add(w / 2 - 1, 0, w / 2 + 1, 2, tz, rz * 0.9, "steel");
+      add(w / 2 - 6, 1, w / 2 + 6, 9, rz * 0.86, rz * 0.9, "steel");
+      return P;
+    }
+    case "washbasin":
+      add(w / 2 - 3, 0, w / 2 + 3, 5, z * 0.45, z - 10, "steel");
+      add(0, 0, w, h, z - 12, z, "white");
+      add(w / 2 - 1.5, 2, w / 2 + 1.5, 8, z, z + 14, "steel");
+      return P;
+    case "counter":
+      add(0, 0, w, h - 6, 0, 10, "plinth");
+      add(0, 0, w, h - 2, 10, z - 4, "box");
+      add(0, 0, w, h, z - 4, z, "wood");
+      // Cupboard fronts with handles.
+      for (let x = 0; x + 30 <= w + 0.5; x += w / Math.max(1, Math.round(w / 55))) {
+        const dw = w / Math.max(1, Math.round(w / 55));
+        add(x + 1, h - 2, x + dw - 1, h - 1.5, 12, z - 6, "soft");
+        add(x + dw / 2 - 6, h - 1.5, x + dw / 2 + 6, h - 0.5, z - 12, z - 10, "steel");
+      }
+      return P;
+    case "kitchen_island": {
+      // Cupboards on the back side, the worktop overhangs the front for bar stools.
+      const o = Math.min(28, h * 0.3);
+      add(0, 0, w, h - o, 0, 10, "plinth");
+      add(0, 0, w, h - o, 10, z - 4, "box");
+      add(-2, -2, w + 2, h, z - 4, z, "wood");
+      return P;
+    }
+    case "bar_stool": {
+      const c = w / 2;
+      add(c - 11, c - 11, c + 11, c + 11, 0, 2, "steel");
+      add(c - 2, c - 2, c + 2, c + 2, 2, z - 6, "steel");
+      // Foot rest ring.
+      add(c - 10, c - 10, c + 10, c - 8.5, 22, 24, "steel");
+      add(c - 10, c + 8.5, c + 10, c + 10, 22, 24, "steel");
+      add(c - 10, c - 8.5, c - 8.5, c + 8.5, 22, 24, "steel");
+      add(c + 8.5, c - 8.5, c + 10, c + 8.5, 22, 24, "steel");
+      add(2, 2, w - 2, h - 2, z - 6, z, "cushion");
+      return P;
+    }
+    case "fridge":
+      add(0, 0, w, h - 2, 0, z, "white");
+      add(1, h - 2, w - 1, h, z * 0.62, z - 1, "white");
+      add(1, h - 2, w - 1, h, 1, z * 0.6, "white");
+      add(w - 6, h, w - 4, h + 1.6, z * 0.68, z * 0.9, "steel");
+      add(w - 6, h, w - 4, h + 1.6, z * 0.4, z * 0.55, "steel");
+      return P;
+    case "tv_bench":
+      add(0, 0, w, h - 1, 6, z, "wood");
+      legs(0, 0, w, h - 1, 6, 3, 3);
+      for (let i = 0; i < 3; i++) add(2 + (i * (w - 4)) / 3 + 1, h - 1, 2 + ((i + 1) * (w - 4)) / 3 - 1, h, 9, z - 3, "wood");
+      return P;
+    case "floor_lamp": {
+      const c = w / 2;
+      add(c - 10, c - 10, c + 10, c + 10, 0, 2, "leg");
+      add(c - 1.5, c - 1.5, c + 1.5, c + 1.5, 2, z - 26, "leg");
+      add(c - 15, c - 15, c + 15, c + 15, z - 30, z, "linen");
+      return P;
+    }
+    case "side_table":
+      add(0, 0, w, h, z - 3, z, "wood");
+      legs(0, 0, w, h, z - 3, 3, 3);
+      add(3, 3, w - 3, h - 3, 12, 14, "wood");
+      return P;
+    case "bench":
+      add(0, 0, w, h, z - 4, z, "wood");
+      legs(0, 0, w, h, z - 4, 4, 3);
+      add(4, 4, w - 4, h - 4, 10, 12, "wood");
+      return P;
+    case "desk_simple":
+      add(0, 0, w, h, z - 3, z, "wood");
+      legs(0, 0, w, h, z - 3, 3, 2);
+      return P;
+    case "office_chair": {
+      const c = w / 2;
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) add(c - 2 + dx * 12, c - 2 + dy * 12, c + 2 + dx * 12, c + 2 + dy * 12, 0, 3, "leg");
+      add(c - 2.5, c - 2.5, c + 2.5, c + 2.5, 2, 40, "leg");
+      add(c - 17, c - 15, c + 17, c + 17, 40, 46, "cushion");
+      add(c - 16, c + 17, c + 16, c + 23, 46, z, "fabric");
       return P;
     }
     case "kitchen_counter":
@@ -981,6 +1095,54 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       for (const [dx, dy, r, c] of [[-0.18, -0.12, 0.3, q.leaf2], [0.2, -0.05, 0.28, q.leaf], [0, 0.2, 0.27, q.leaf], [-0.05, -0.02, 0.22, q.leaf3]])
         out.push(`<circle cx="${w / 2 + dx * w}" cy="${h / 2 + dy * h}" r="${r * Math.min(w, h)}" fill="${c}" fill-opacity="0.95"/>`);
       break;
+    case "shower_cabin":
+      out.push(R(0, 0, w, h, q.linen, 3));
+      out.push(L(0, 0, w, h, 'stroke-opacity="0.35"'));
+      out.push(L(w, 0, 0, h, 'stroke-opacity="0.35"'));
+      out.push(`<path d="M0 ${h - 1.5} H${w - 1.5} V0" fill="none" stroke="${q.glass[3]}" stroke-width="3"/>`);
+      out.push(C(w / 2, 6, 3, q.metal));
+      break;
+    case "washbasin":
+      out.push(R(0, 0, w, h, q.linen, 8));
+      out.push(`<ellipse cx="${w / 2}" cy="${h * 0.58}" rx="${w * 0.34}" ry="${h * 0.3}" fill="${q.soft}" stroke="${q.line}" stroke-width="1.2"/>`);
+      out.push(C(w / 2, h * 0.14, 2.5, q.metal));
+      break;
+    case "counter":
+      out.push(R(0, 0, w, h, q.wood, 2));
+      out.push(L(0, h - 4, w, h - 4, 'stroke-opacity="0.6"'));
+      break;
+    case "kitchen_island": {
+      const o = Math.min(28, h * 0.3);
+      out.push(R(0, 0, w, h, q.wood, 3));
+      out.push(L(2, h - o, w - 2, h - o, 'stroke-dasharray="5 4" stroke-opacity="0.7"'));
+      break;
+    }
+    case "bar_stool":
+      out.push(`<circle cx="${w / 2}" cy="${h / 2}" r="${Math.min(w, h) / 2 - 2}" fill="${q.fabric}" stroke="${q.line}" stroke-width="1.5"/>`);
+      out.push(`<circle cx="${w / 2}" cy="${h / 2}" r="${Math.min(w, h) / 2 - 7}" fill="none" stroke="${q.line}" stroke-width="1" stroke-opacity="0.6"/>`);
+      break;
+    case "fridge":
+      out.push(R(0, 0, w, h, q.linen, 3));
+      out.push(L(2, h - 4, w - 2, h - 4));
+      out.push(L(w - 6, h - 4, w - 6, h, `stroke="${q.metal}" stroke-width="2.5"`));
+      break;
+    case "tv_bench":
+      out.push(R(0, 0, w, h, q.wood, 2));
+      for (const fx of [1 / 3, 2 / 3]) out.push(L(w * fx, h - 6, w * fx, h - 1, 'stroke-opacity="0.7"'));
+      break;
+    case "floor_lamp":
+      out.push(`<circle cx="${w / 2}" cy="${h / 2}" r="${Math.min(w, h) * 0.42}" fill="${q.linen}" stroke="${q.line}" stroke-width="1.5"/>`);
+      out.push(C(w / 2, h / 2, 2.5, q.leg));
+      break;
+    case "side_table":
+    case "bench":
+    case "desk_simple":
+      out.push(R(0, 0, w, h, q.wood, 3));
+      break;
+    case "office_chair":
+      out.push(`<circle cx="${w / 2}" cy="${h / 2}" r="${w * 0.34}" fill="${q.fabric}" stroke="${q.line}" stroke-width="1.5"/>`);
+      out.push(R(w / 2 - w * 0.32, h * 0.82, w * 0.64, h * 0.14, q.fabric, 4));
+      break;
     case "rug":
       out.push(`<rect width="${w}" height="${h}" rx="3" fill="${q.rug}"/>`);
       out.push(`<rect x="6" y="6" width="${Math.max(0, w - 12)}" height="${Math.max(0, h - 12)}" rx="2" fill="none" stroke="${q.rugEdge}" stroke-width="3"/>`);
@@ -1162,7 +1324,8 @@ class Renderer {
     const rectsOf = (f, dx, dy) => {
       const [w, h, spec] = furnitureSize(f);
       const parts = furniture3dParts(f.type, w, h, spec.z, q);
-      const boxes = parts ? parts.filter((p) => p[5] > 3).map((p) => [p[0], p[1], p[2], p[3]]) : [[0, 0, w, h]];
+      // Parts high off the floor (an island's overhang, a lamp shade) may hang over other pieces.
+      const boxes = parts ? parts.filter((p) => p[5] > 3 && p[4] < 40).map((p) => [p[0], p[1], p[2], p[3]]) : [[0, 0, w, h]];
       return boxes.map(([x0, y0, x1, y1]) => {
         const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
         const xs = pts.map((p) => p[0] + dx);
@@ -2190,7 +2353,14 @@ class Renderer {
       for (const j of nxt[i]) if (!--indeg[j]) ready.push(j);
     }
     for (let i = 0; i < n; i++) if (!order.includes(i)) order.push(i);
-    return order.map((i) => this.prism(box[i].corners, box[i].p[4], box[i].p[5], partColors(box[i].p[6], q))).join("");
+    return order
+      .map((i) => {
+        const col = partColors(box[i].p[6], q);
+        // Glass lets the room show through.
+        const o = col.glass ? { sideExtra: 'fill-opacity="0.35"', topExtra: 'fill-opacity="0.45"', flat: true, noLight: true } : {};
+        return this.prism(box[i].corners, box[i].p[4], box[i].p[5], col, o);
+      })
+      .join("");
   }
 
   /**

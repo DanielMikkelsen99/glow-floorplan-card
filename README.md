@@ -175,13 +175,17 @@ Without a sensor a door is drawn closed with a dashed arc that shows how it open
 furniture:
   - type: double_bed     # single_bed, double_bed, sofa_2, sofa_3, sofa_corner, armchair,
     x: 362               # dining_table, coffee_table, dresser, cabinet, toilet, shower,
-    y: 125               # kitchen_counter, nightstand, bathtub, sink, bookshelf, crib, plant, rug
+    y: 125               # kitchen_counter, nightstand, bathtub, sink, bookshelf, crib, plant, rug,
+                         # shower_cabin, washbasin, counter, kitchen_island, bar_stool, fridge,
+                         # tv_bench, floor_lamp, side_table, bench, desk_simple, office_chair
     w: 150               # optional, defaults per type
     h: 165
     rotation: 90         # degrees, about the centre
 ```
 
 `nightstand` (natbord with a small lamp), `bathtub`, `sink` (washbasin on a cabinet), `bookshelf` (shelves full of books), `crib` (tremmeseng with bars), `plant` (potted plant with leaves) and `rug` (lies flat on the floor under the other furniture; never moved by `avoid_overlap`).
+
+Bathroom and kitchen: `toilet` (cistern, bowl and seat in 3D), `shower` (a tray with a shower head) and `shower_cabin` (glass walls on the front and right side), `washbasin` (wall-hung), `counter` (a plain worktop with cupboard fronts, no sink or hob), `kitchen_island` (the worktop overhangs the front, so `bar_stool`s fit under it) and `fridge` (tall). Living and work: `tv_bench`, `floor_lamp`, `side_table`, `bench`, `desk_simple` (a desk without a chair) and `office_chair`.
 
 More types: `stairs` (stairs going up: an arrow pointing up, real steps in 3D), `stairs_down` (stairs going down: an opening in the floor with steps that sink into it in 3D), `washing_machine`, `dryer`, `desk` (with an office chair).
 

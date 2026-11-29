@@ -88,7 +88,7 @@ Editoren har faner øverst:
 | **Enheder** | Træk ikoner på plads. Klik på et ikon for at vælge entitet, ikon og hvad der sker ved tryk. **+ Måling** tilføjer en værdi-chip, fx temperatur. |
 | **Rum** | Klik på et rum og træk i hjørnerne. Den blå prik flytter navnet. Tilføj eller fjern hjørner for L-formede rum. Hjørner snapper til naborum; hold **Alt** for at flytte frit. |
 | **Åbninger** | Fjern væggen mellem to rum (fx stue og spisestue). |
-| **Møbler** | Vælg et møbel, træk det på plads, ændr størrelse med den blå prik og drej i trin på 90°. Blandt møblerne er *Trappe op*, *Trappe ned*, *Fjernsyn*, *Natbord*, *Badekar*, *Håndvask*, *Reol*, *Tremmeseng*, *Plante* og *Tæppe (gulv)*. |
+| **Møbler** | Vælg et møbel, træk det på plads, ændr størrelse med den blå prik og drej i trin på 90°. Blandt møblerne er *Trappe op*, *Trappe ned*, *Fjernsyn*, *Natbord*, *Badekar*, *Håndvask*, *Reol*, *Tremmeseng*, *Plante*, *Tæppe (gulv)*, *Brusekabine*, *Håndvask (væghængt)*, *Køkkenbord (tomt)*, *Køkkenø*, *Barstol*, *Køleskab (højt)*, *TV-bord*, *Standerlampe*, *Sidebord*, *Bænk*, *Skrivebord (uden stol)* og *Kontorstol*. Barstole kan stå ind under køkkenøens bordplade. |
 | **Døre & vinduer** | Tegn døre og vinduer i væggene. Den orange ende er hængslet. Kobl en sensor på, så døren tegnes åben, når den er åben. **↻ Drej 90°** drejer døren, vinduet eller åbningen. Typen *Åbning (uden dør)* gør en dør til et hul i væggen, og **Gør til dør** gør det modsatte. |
 | **Kortindstillinger** | Størrelse på tegnefladen, tema (auto/dag/nat), glødstyrke og 3D-indstillinger. |
 
