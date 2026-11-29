@@ -30,7 +30,7 @@ A floor plan card for Home Assistant where every room **glows in the real colour
 - **Several floors** and one plan shared across dashboards.
 - **One JavaScript file**, no helper sensors, no build step.
 
-![Glow Floorplan Card: 2D and 3D, by day and at night](https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/preview-1.7.png)
+![Glow Floorplan Card: 2D and 3D, by day and at night](https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/preview-1.10.png)
 
 **Dansk brugerguide:** [GUIDE.da.md](GUIDE.da.md)
 
