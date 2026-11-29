@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -153,6 +153,153 @@ function bbox(pts) {
   const maxX = Math.max(...xs);
   const maxY = Math.max(...ys);
   return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Live robot position (Glow Vacuum Map)                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A vacuum (or mower) icon can follow the robot live. The position comes from
+ * a sensor of the Glow Vacuum Map integration (state attributes x, y in mm and
+ * the robot's room list). The two coordinate systems are lined up by matching
+ * room names (the robot's "Kitchen" is the plan's "Køkken"), so nothing has
+ * to be measured. `room_map` fixes names that do not match; `calibration`
+ * with point pairs overrides the automatic fit.
+ */
+const ROOM_ALIASES = {
+  kitchen: ["køkken", "kokken", "kjøkken", "kök", "küche", "kueche", "cuisine", "keuken"],
+  living: ["living room", "livingroom", "stue", "dagligstue", "opholdsstue", "vardagsrum", "wohnzimmer", "lounge", "salon", "woonkamer"],
+  dining: ["dining room", "dining", "spisestue", "spiserum", "matsal", "esszimmer"],
+  bedroom: ["bedroom", "master bedroom", "soveværelse", "sovevaerelse", "soverum", "sovrum", "schlafzimmer", "chambre"],
+  bathroom: ["bathroom", "bath", "toilet", "wc", "badeværelse", "badevaerelse", "bad", "badrum", "badezimmer", "restroom", "lavatory"],
+  hallway: ["hallway", "hall", "corridor", "entrance", "entry", "gang", "entré", "entre", "hal", "korridor", "flur", "diele", "foyer"],
+  office: ["office", "study", "kontor", "arbejdsværelse", "büro", "arbeitszimmer"],
+  kids: ["kids room", "children room", "children's room", "nursery", "børneværelse", "boerneværelse", "barnrum", "kinderzimmer"],
+  guest: ["guest room", "gæsteværelse", "gaesteværelse", "gästrum", "gästezimmer"],
+  laundry: ["laundry", "utility", "utility room", "bryggers", "vaskerum", "tvättstuga", "waschküche"],
+  conservatory: ["conservatory", "sunroom", "udestue", "orangeri", "vinterhave", "wintergarten"],
+};
+const ROOM_ALIAS_INDEX = (() => {
+  const m = {};
+  for (const [k, list] of Object.entries(ROOM_ALIASES)) for (const n of [k, ...list]) m[n] = k;
+  return m;
+})();
+
+function canonRoom(name) {
+  const n = String(name || "").toLowerCase().trim().replace(/\s+/g, " ");
+  if (!n) return "";
+  if (ROOM_ALIAS_INDEX[n]) return ROOM_ALIAS_INDEX[n];
+  for (const suf of ["et", "en", "n"]) {
+    const b = n.slice(0, -suf.length);
+    if (n.endsWith(suf) && ROOM_ALIAS_INDEX[b]) return ROOM_ALIAS_INDEX[b];
+  }
+  return n;
+}
+
+/** Least-squares similarity (scale, turn, shift, maybe mirrored) taking src onto dst. */
+function fitSimilarity(src, dst) {
+  const n = src.length;
+  if (n < 2) return null;
+  const cs = [0, 0];
+  const cd = [0, 0];
+  for (let i = 0; i < n; i++) {
+    cs[0] += src[i][0] / n; cs[1] += src[i][1] / n;
+    cd[0] += dst[i][0] / n; cd[1] += dst[i][1] / n;
+  }
+  const fit = (mirror) => {
+    const m = mirror ? -1 : 1;
+    let a = 0;
+    let b = 0;
+    let ss = 0;
+    for (let i = 0; i < n; i++) {
+      const px = src[i][0] - cs[0];
+      const py = m * (src[i][1] - cs[1]);
+      const qx = dst[i][0] - cd[0];
+      const qy = dst[i][1] - cd[1];
+      a += px * qx + py * qy;
+      b += px * qy - py * qx;
+      ss += px * px + py * py;
+    }
+    if (ss < 1e-9) return null;
+    const th = Math.atan2(b, a);
+    const sc = Math.hypot(a, b) / ss;
+    const c = Math.cos(th) * sc;
+    const si = Math.sin(th) * sc;
+    const apply = ([x, y]) => {
+      const px = x - cs[0];
+      const py = m * (y - cs[1]);
+      return [c * px - si * py + cd[0], si * px + c * py + cd[1]];
+    };
+    let err = 0;
+    for (let i = 0; i < n; i++) {
+      const q = apply(src[i]);
+      err += Math.hypot(q[0] - dst[i][0], q[1] - dst[i][1]);
+    }
+    return { apply, err: err / n, mirror, scale: sc, angle: (th * 180) / Math.PI };
+  };
+  const A = fit(false);
+  const B = fit(true);
+  if (!A || !B) return A || B;
+  if (n === 2) return B; // robot maps have y up, plans y down: prefer the mirrored fit
+  return B.err <= A.err ? B : A;
+}
+
+function polyCentroid(pts) {
+  let a = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const f = pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+    a += f;
+    cx += (pts[j][0] + pts[i][0]) * f;
+    cy += (pts[j][1] + pts[i][1]) * f;
+  }
+  if (Math.abs(a) < 1e-9) return [bbox(pts).cx, bbox(pts).cy];
+  return [cx / (3 * a), cy / (3 * a)];
+}
+
+/** Pairs the robot's rooms with the plan's rooms by name and fits robot mm -> plan units. */
+function calibrateRooms(vacRooms, planRooms, roomMap = {}) {
+  const plan = {};
+  for (const r of planRooms || []) {
+    if (!r.name || !r.points || r.points.length < 3) continue;
+    const k = canonRoom(r.name);
+    (plan[k] = plan[k] || []).push(r);
+  }
+  const pairs = [];
+  const used = new Set();
+  for (const v of vacRooms || []) {
+    if (!v || !Array.isArray(v.center)) continue;
+    const k = canonRoom(roomMap[v.name] || roomMap[v.id] || v.name);
+    const cand = plan[k];
+    if (!cand || cand.length !== 1 || used.has(k)) continue;
+    used.add(k);
+    pairs.push({ vac: v.name, plan: cand[0].name, src: v.center, dst: polyCentroid(cand[0].points) });
+  }
+  if (pairs.length < 2) return { ok: false, pairs };
+  const t = fitSimilarity(pairs.map((p) => p.src), pairs.map((p) => p.dst));
+  return t ? { ok: true, pairs, ...t } : { ok: false, pairs };
+}
+
+const TRACK_CACHE = new Map();
+
+/** The position sensor that belongs to a vacuum entity (found by its vacuum_entity attribute). */
+function findTracker(hass, entity) {
+  if (!hass || !hass.states || !entity) return null;
+  const hit = TRACK_CACHE.get("src:" + entity);
+  if (hit && hit.id && hass.states[hit.id]) return hit.id;
+  // Looking through every state is cheap, but signature() runs on each update: remember misses for a minute.
+  if (hit && !hit.id && Date.now() - hit.at < 60000) return null;
+  let id = null;
+  for (const [k, e] of Object.entries(hass.states)) {
+    if (k.startsWith("sensor.") && e && e.attributes && e.attributes.vacuum_entity === entity && Array.isArray(e.attributes.rooms)) {
+      id = k;
+      break;
+    }
+  }
+  TRACK_CACHE.set("src:" + entity, { id, at: Date.now() });
+  return id;
 }
 
 const FLOOR_KEYS = ["rooms", "devices", "openings", "doors", "furniture"];
@@ -912,6 +1059,8 @@ const STYLES = `
   @keyframes gfp-pulse { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
   @keyframes gfp-ring { 0% { opacity: .9; transform: scale(.35); } 100% { opacity: 0; transform: scale(1); } }
   .glow { transition: opacity .6s ease; }
+  .trail { stroke-dasharray: 2 10; animation: gfp-trail 1.2s linear infinite; }
+  @keyframes gfp-trail { to { stroke-dashoffset: -24; } }
   .warn { padding: 12px 16px; color: var(--error-color, #db4437); }
   .outer { position: relative; }
   /* Floor tabs and the 2D/3D switch sit in their own row above the plan, never over it. */
@@ -1032,6 +1181,53 @@ class Renderer {
 
   st(id) {
     return (this.hass && this.hass.states[id]) || undefined;
+  }
+
+  /** Sensor id with the live position for a device, or null. */
+  trackSource(d) {
+    if (this.edit || d.track === false || d.type === "label") return null;
+    if (typeof d.track === "string") return d.track;
+    if (!["vacuum", "lawn_mower"].includes(domainOf(d.entity))) return null;
+    return findTracker(this.hass, d.entity);
+  }
+
+  /**
+   * Live position of a tracked device in plan units: {x, y, trail, moving},
+   * or null when there is none (no sensor, too few matching room names, or
+   * the robot is on another floor).
+   */
+  tracked(d) {
+    const id = this.trackSource(d);
+    const s = id && this.st(id);
+    if (!s || s.attributes.x == null || s.attributes.y == null) return null;
+    const a = s.attributes;
+    const key = [id, a.map_version, JSON.stringify(d.room_map || {}), JSON.stringify(d.calibration || null),
+      this.c.rooms.map((r) => r.name + r.points.length + (r.points[0] || []).join()).join("|")].join("#");
+    let cal = TRACK_CACHE.get(key);
+    if (!cal) {
+      const pts = d.calibration && Array.isArray(d.calibration.points) ? d.calibration.points : null;
+      cal = pts && pts.length >= 2
+        ? { ok: true, ...fitSimilarity(pts.map((p) => [p[0], p[1]]), pts.map((p) => [p[2], p[3]])) }
+        : calibrateRooms(a.rooms, this.c.rooms, d.room_map || {});
+      TRACK_CACHE.set(key, cal);
+    }
+    if (!cal || !cal.ok) return null;
+    const [x, y] = cal.apply([Number(a.x), Number(a.y)]);
+    // Not on this floor: the point falls well outside every room.
+    const near = this.c.rooms.some((r) => {
+      if (r.points.length < 3) return false;
+      const b = bbox(r.points);
+      return x > b.minX - 60 && x < b.maxX + 60 && y > b.minY - 60 && y < b.maxY + 60;
+    });
+    if (!near) return null;
+    const trail = d.trail === false || !a.moving ? [] : (a.path_tail || []).map((p) => cal.apply(p));
+    return { x, y, trail, moving: !!a.moving };
+  }
+
+  /** Where a device is drawn: its live position when tracked, else where it was placed. */
+  devPos(d) {
+    const t = this.tracked(d);
+    return t ? [t.x, t.y] : [d.x, d.y];
   }
 
   roomOf(x, y) {
@@ -1226,8 +1422,14 @@ class Renderer {
       const err = ERROR_STATES.includes(s.state);
       if (!busy && !err) continue;
       const col = err ? c.error_color || "#ff3b30" : c.ring_color || "#34c759";
-      out.pulses.push(`<circle class="pulse" cx="${d.x}" cy="${d.y}" r="34" fill="${col}" fill-opacity="0.35"/>`);
-      out.pulses.push(`<circle class="ring" cx="${d.x}" cy="${d.y}" r="55" fill="none" stroke="${col}" stroke-width="5"/>`);
+      const tr = this.tracked(d);
+      const [dx, dy] = tr ? [tr.x, tr.y] : [d.x, d.y];
+      if (tr && tr.trail.length > 1) {
+        const pts = tr.trail.map((q) => q.map((n) => n.toFixed(1)).join(",")).join(" ");
+        out.pulses.push(`<polyline class="trail" points="${pts}" fill="none" stroke="${col}" stroke-width="6" stroke-opacity="0.45" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`);
+      }
+      out.pulses.push(`<circle class="pulse" cx="${dx}" cy="${dy}" r="34" fill="${col}" fill-opacity="0.35"/>`);
+      out.pulses.push(`<circle class="ring" cx="${dx}" cy="${dy}" r="55" fill="none" stroke="${col}" stroke-width="5"/>`);
     }
 
     [out.doorBack, out.doorFront] = this.doorsSvg(p);
@@ -2187,7 +2389,7 @@ class Renderer {
     return this.c.devices
       .map((d, i) => {
         const s = this.st(d.entity);
-        const [lx, ty] = fr.pos(d.x, d.y);
+        const [lx, ty] = fr.pos(...this.devPos(d));
         const left = lx.toFixed(3);
         const top = ty.toFixed(3);
         const una = !s || s.state === "unavailable" ? " unavailable" : "";
@@ -2225,7 +2427,11 @@ class Renderer {
   signature() {
     const ids = new Set(["sun.sun"]);
     this.c.furniture.forEach((f) => f.entity && ids.add(f.entity));
-    this.c.devices.forEach((d) => ids.add(d.entity));
+    this.c.devices.forEach((d) => {
+      ids.add(d.entity);
+      const t = this.trackSource(d);
+      if (t) ids.add(t);
+    });
     this.c.rooms.forEach((r) => {
       r.motion.forEach((m) => ids.add(m));
       [].concat(r.lights || []).forEach((l) => ids.add(l));
@@ -2240,7 +2446,7 @@ class Renderer {
         continue;
       }
       const a = s.attributes || {};
-      sig += `${id}:${s.state}:${a.brightness}:${a.rgb_color}:${a.color_temp_kelvin}:${a.unit_of_measurement}|`;
+      sig += `${id}:${s.state}:${a.brightness}:${a.rgb_color}:${a.color_temp_kelvin}:${a.unit_of_measurement}:${a.x}:${a.y}:${a.map_version}:${a.moving}|`;
     }
     return sig;
   }
@@ -4011,4 +4217,4 @@ if (!window.customCards.some((c) => c.type === CARD_TAG)) {
 console.info(`%c GLOW-FLOORPLAN-CARD %c v${VERSION} `, "color:#fff;background:#f5a623;font-weight:700", "color:#f5a623;background:#2e3442");
 
 // Exported for tests (no effect in Home Assistant).
-if (typeof window !== "undefined") window.__glowFloorplan = { Renderer, normalizeConfig, kelvinToRgb, pointInPolygon, findCard, VERSION };
+if (typeof window !== "undefined") window.__glowFloorplan = { Renderer, normalizeConfig, kelvinToRgb, pointInPolygon, findCard, calibrateRooms, canonRoom, fitSimilarity, VERSION };

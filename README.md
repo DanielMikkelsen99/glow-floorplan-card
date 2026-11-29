@@ -253,6 +253,23 @@ Once `north` is set, a small compass in the lower left corner of the plan shows 
 
 Vacuums and mowers pulse green while they work and red on error (`ring_color`, `error_color` to change).
 
+#### Live robot position
+
+With the [Glow Vacuum Map](https://github.com/DanielMikkelsen99/glow-vacuum-map) integration the vacuum icon follows the robot around the plan, with a short trail of where it just drove. Nothing to set up: the card finds the map's position sensor from the vacuum entity and lines the robot's map up with the plan by matching room names (the robot's "Kitchen" is your "Køkken"; English, Danish, Swedish, German and Dutch names are understood). It needs at least two rooms with matching names.
+
+```yaml
+- entity: vacuum.robot
+  icon: mdi:robot-vacuum
+  x: 230            # where it is drawn when there is no live position
+  y: 645
+  room_map:         # optional: robot room name -> plan room name
+    "Room 21": Spisestue
+  trail: false      # optional: no trail
+  # track: sensor.robot_map_position   # optional: pick the sensor yourself, or false to switch off
+  # calibration:                       # optional: exact point pairs [robot_x_mm, robot_y_mm, plan_x, plan_y]
+  #   points: [[2160, 1613, 428, 760], [660, 2213, 483, 624]]
+```
+
 ### Floors
 
 ```yaml

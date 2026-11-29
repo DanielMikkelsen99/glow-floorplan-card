@@ -166,6 +166,23 @@ Støvsugere og plæneklippere får automatisk en grøn, pulserende ring, mens de
 
 `input_boolean.vaskemaskine_korer` styres af automationen *Vaske-tørre – færdig og elpris*.
 
+### Robotten kører rundt på plantegningen
+
+Med integrationen [Glow Vacuum Map](https://github.com/DanielMikkelsen99/glow-vacuum-map) flytter støvsuger-ikonet sig live hen, hvor robotten er, med et kort spor efter sig. Der skal ikke sættes noget op: kortet finder positions-sensoren ud fra støvsugeren og lægger robottens kort oven på plantegningen ved at matche rumnavnene (robottens "Kitchen" er jeres "Køkken", "Gangen" er "Gang" osv.). Der skal være mindst to rum med navne, der passer.
+
+Hedder et rum noget helt andet i Xiaomi-appen, kan det rettes med `room_map`:
+
+```yaml
+- entity: vacuum.xiaomi_de_1152154335_d102gl
+  icon: mdi:robot-vacuum
+  x: 230
+  y: 645
+  room_map:
+    "Rum 21": Spisestue
+```
+
+`trail: false` slår sporet fra, og `track: false` slår live-positionen fra.
+
 ---
 
 ## 6. Opdatering
