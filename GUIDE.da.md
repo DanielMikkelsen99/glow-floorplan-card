@@ -107,6 +107,18 @@ view: 2d            # eller 3d
 view_toggle: true   # false skjuler knappen
 ```
 
+### Drej og zoom i 3D
+
+I 3D kan du trække plantegningen til siden med en finger eller musen for at dreje huset hele vejen rundt. Knib med to fingre for at zoome ind på et rum, og flyt dem for at panorere. Drejer du de to fingre, drejer huset med. På en computer zoomer du med Ctrl + scrollhjul eller ved at knibe på pladen. Stryger du lodret, scroller siden som normalt, og et tryk lige efter en drejning tænder eller slukker ikke noget.
+
+Vinklen huskes pr. dashboard i den browser. Knappen **⟲** ved siden af 2D/3D sætter vinkel og zoom tilbage. `view_3d: { interactive: false }` slår det fra.
+
+### Ægte lys og sol i 3D
+
+I 3D lyser lamperne ikke kun på gulvet: væggene og møblerne i lampens eget rum får lampens farve, kraftigst tæt på lampen og på de flader, der vender mod den. Lyset stopper ved væggene.
+
+Om dagen falder skyggerne efter den rigtige sol (`sun.sun`), og hvor solen skinner på et vindue, falder der et stykke sollys ind på gulvet. Sæt `north` til den retning, nord vender på din tegning, i grader med uret fra op: 0 er op, 90 til højre, 180 ned og 270 til venstre. `sun: false` giver faste skygger, og `light_3d: false` lader lamperne kun lyse på gulvet.
+
 ### Kopiér og indsæt
 
 På en computer: vælg noget på tegningen (enhed, rum, åbning, dør, vindue eller møbel) og tryk **Ctrl+C**, derefter **Ctrl+V** (på Mac ⌘C / ⌘V). Kopien lægges lidt forskudt; tryk Ctrl+V igen for flere. Du kan skifte etage, før du indsætter.

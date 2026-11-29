@@ -1,6 +1,34 @@
-# Glow Floorplan Card
+<p align="center">
+  <img src="https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/logo.svg" alt="Glow Floorplan Card logo" width="120">
+</p>
+
+<h1 align="center">Glow Floorplan Card</h1>
+
+<p align="center">
+  <b>Your Home Assistant floor plan, lit by your real lamps.</b><br>
+  2D and 3D · turn and zoom · real light and sunlight · drag-and-drop editor · no dependencies
+</p>
+
+<p align="center">
+  <a href="https://github.com/DanielMikkelsen99/glow-floorplan-card/releases"><img src="https://img.shields.io/github/v/release/DanielMikkelsen99/glow-floorplan-card?style=flat-square" alt="Release"></a>
+  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5?style=flat-square" alt="HACS"></a>
+  <img src="https://img.shields.io/github/license/DanielMikkelsen99/glow-floorplan-card?style=flat-square" alt="License">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/demo.gif" alt="The 3D view turning at night with every room lit in its lamps' colours, then by day with sunlight through the windows" width="500">
+</p>
 
 A floor plan card for Home Assistant where every room **glows in the real colour and brightness of its lamps**, rooms **pulse on motion**, robots show a **status ring**, and the plan switches between **day and night** with the sun. Everything is edited with **drag and drop** in the dashboard editor.
+
+### Highlights
+
+- **Real light in 3D.** Lamps light the floor, walls and furniture of their own room in their real colour, strongest close to the lamp. Light never leaks through a wall.
+- **Real sun.** By day, shadows fall where the sun really is (`sun.sun`), and sunlight shines through your windows onto the floor.
+- **Turn and zoom.** Drag sideways to turn the house, pinch (or Ctrl + scroll) to zoom, twist with two fingers. A vertical swipe still scrolls the page.
+- **2D and 3D** with real furniture, doors and windows, stairs, floors and materials.
+- **Several floors** and one plan shared across dashboards.
+- **One JavaScript file**, no helper sensors, no build step.
 
 ![Glow Floorplan Card: 2D and 3D, by day and at night](https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/preview-1.7.png)
 
@@ -12,6 +40,8 @@ A floor plan card for Home Assistant where every room **glows in the real colour
 - One layout, many dashboards: a second card can borrow the layout from another dashboard (`layout_from`).
 
 ## Installation
+
+[![Open your Home Assistant instance and open this repository in the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DanielMikkelsen99&repository=glow-floorplan-card&category=plugin)
 
 ### Marketplace / HACS (custom repository)
 
@@ -173,7 +203,7 @@ On the dashboard, furniture that reaches into a wall or into another piece is mo
 
 ![3D close-up: soft shadows, darker floor along the walls and stairs going down](https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/depth.png)
 
-Floors darken softly towards the walls (ambient occlusion), and walls and furniture cast soft shadows on the floor, so the plan reads as a model rather than a flat drawing. In 3D the sides of walls and furniture also get lighter at the top and darker towards the floor. Light comes from the upper left. Turn it all off with:
+Floors darken softly towards the walls (ambient occlusion), and walls and furniture cast soft shadows on the floor, so the plan reads as a model rather than a flat drawing. In 3D the sides of walls and furniture also get lighter at the top and darker towards the floor. In 2D, and in 3D at night, light comes from the upper left; in 3D by day the shadows follow the sun (see above). Turn it all off with:
 
 ```yaml
 shading: false
@@ -187,10 +217,31 @@ A **2D / 3D** switch sits in a row above the plan (never over it); the choice is
 view: 3d                 # default view (2d if omitted)
 view_toggle: true        # false hides the switch
 view_3d:
-  angle: 30              # rotation in degrees
+  angle: 30              # starting rotation in degrees
   tilt: 0.58             # 0.3 (steep side view) … 0.9 (almost from above)
   wall_height: 70
+  interactive: true      # false: no turning or zooming
 ```
+
+### Turn and zoom
+
+In 3D, drag the plan sideways (finger or mouse) to turn the house all the way round. Pinch with two fingers to zoom in on a room and move them to pan; twist them to turn. On a computer, Ctrl + scroll wheel (or a trackpad pinch) zooms. A vertical swipe still scrolls the dashboard, and a tap right after turning does not switch anything.
+
+The angle is remembered per dashboard in that browser. **⟲** next to the 2D/3D switch goes back to the configured angle and no zoom.
+
+### Real light and sun
+
+In 3D each lamp lights more than the floor: the walls and furniture of its own room catch its colour, brightest close to the lamp and on surfaces that face it, and the light stops at the walls.
+
+By day the shadows of walls and furniture follow the real sun from `sun.sun` (its azimuth and elevation): long in the morning and evening, short at midday. Where the sun shines on a window, a patch of warm sunlight falls through it onto the floor of that room.
+
+```yaml
+north: 0           # which way north is on your plan, degrees clockwise from up
+sun: true          # false: fixed shadows from the upper left, no sunlight
+light_3d: true     # false: lamps light only the floor
+```
+
+Set `north` once so the sun comes from the right side: if north on your plan points to the right, use `90`; to the bottom, `180`; to the left, `270`.
 
 ### Robots
 
@@ -238,6 +289,8 @@ Open `test/harness.html` in a browser, or run the Playwright test:
 ```bash
 node test/run.js
 ```
+
+`node test/demo-gif.js` renders the demo GIF (needs ffmpeg), `python3 test/logo.py` the logo.
 
 ## License
 

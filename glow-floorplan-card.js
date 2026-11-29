@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.7.2";
+const VERSION = "1.8.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -663,6 +663,16 @@ const STYLES = `
   .wrap { position: relative; width: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   .wrap svg.plan { display: block; width: 100%; height: auto; }
   .layer { position: absolute; inset: 0; pointer-events: none; }
+  .wrap.turn { touch-action: pan-y; overflow: hidden; cursor: grab; }
+  .wrap.turn.dragging { cursor: grabbing; }
+  .zoom { position: relative; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
+  .resetbtn {
+    border: 1px solid var(--divider-color, rgba(127,127,127,0.35)); border-radius: 999px; cursor: pointer;
+    font: 600 12px/1 Helvetica, Arial, sans-serif; padding: 7px 10px; color: var(--primary-text-color, #2e3442);
+    background: var(--secondary-background-color, rgba(127,127,127,0.12));
+  }
+  .toolbar .resetbtn + .viewbtn, .toolbar .floorbar + .resetbtn { margin-left: auto; }
+  .toolbar .resetbtn + .viewbtn { margin-left: 0; }
   .dev {
     position: absolute; transform: translate(-50%, -50%);
     pointer-events: auto; cursor: pointer; line-height: 0;
@@ -719,6 +729,7 @@ class Renderer {
     this.hass = hass;
     this.edit = !!opts.edit;
     this.is3d = !!opts.is3d;
+    this.opts = opts;
     this.uid = opts.uid || Math.random().toString(36).slice(2, 8);
     // On the dashboard, nudge furniture out of walls and out of each other.
     // The editor shows the positions exactly as saved.
@@ -1047,7 +1058,7 @@ class Renderer {
   view3d() {
     if (this._v3) return this._v3;
     const o = this.c.view_3d || {};
-    const ang = ((o.angle ?? 30) * Math.PI) / 180;
+    const ang = ((this.opts.angle ?? o.angle ?? 30) * Math.PI) / 180;
     const s = o.tilt ?? 0.58; // vertical squash of the floor
     const k = Math.sqrt(Math.max(0.05, 1 - s * s)); // how much height shows
     const cos = Math.cos(ang);
@@ -1066,10 +1077,26 @@ class Renderer {
     this.c.devices.forEach((d) => pts.push(proj(d.x, d.y, 0)));
     if (!pts.length) pts.push([0, 0], [this.c.size[0], this.c.size[1]]);
     const m = 50;
-    const minX = Math.min(...pts.map((q) => q[0])) - m;
-    const minY = Math.min(...pts.map((q) => q[1])) - m;
-    const maxX = Math.max(...pts.map((q) => q[0])) + m;
-    const maxY = Math.max(...pts.map((q) => q[1])) + m;
+    let minX = Math.min(...pts.map((q) => q[0])) - m;
+    let minY = Math.min(...pts.map((q) => q[1])) - m;
+    let maxX = Math.max(...pts.map((q) => q[0])) + m;
+    let maxY = Math.max(...pts.map((q) => q[1])) + m;
+    // Turned by the user: keep the card's shape from the default angle and
+    // centre the turned house in it, so the card does not jump in height.
+    const asp = this.opts.aspect;
+    if (asp) {
+      const w = maxX - minX;
+      const h = maxY - minY;
+      if (w / h < asp) {
+        const nw = h * asp;
+        minX -= (nw - w) / 2;
+        maxX = minX + nw;
+      } else {
+        const nh = w / asp;
+        minY -= (nh - h) / 2;
+        maxY = minY + nh;
+      }
+    }
     this._v3 = { proj, depth, matrix, wallH, sin, cos, s, k, vb: [minX, minY, maxX - minX, maxY - minY] };
     return this._v3;
   }
@@ -1228,14 +1255,97 @@ class Renderer {
       if (colors.tex) faces.push(`<polygon points="${qp}" fill="url(#tx-${this.uid}-${colors.tex})" pointer-events="none"/>`);
       // Height shading: a touch of light at the top edge, darker where the side meets the floor.
       if (this.c.shading !== false && !opts.flat && z1 - z0 > 8) faces.push(`<polygon points="${qp}" fill="url(#sd-${this.uid})" ${opts.sideExtra || ""}/>`);
+      if (!opts.noLight) faces.push(this.sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1));
     }
     if (!opts.noTop) {
       const top = corners.map(([x, y]) => v.proj(x, y, z1));
       const tp = top.map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ");
       faces.push(`<polygon points="${tp}" fill="${colors.top}" ${opts.topExtra || ""} stroke="${colors.edge || "none"}" stroke-width="1"/>`);
       if (colors.tex) faces.push(`<polygon points="${tp}" fill="url(#tx-${this.uid}-${colors.tex})" pointer-events="none"/>`);
+      if (!opts.noLight) faces.push(this.topLight(corners, z1));
     }
     return faces.join("");
+  }
+
+  /**
+   * Real light in 3D. The lamps that glow on the floor also light the walls and
+   * furniture of their own room: a side facing a lamp gets a pool of the lamp's
+   * colour, strongest where it is closest and highest up (ceiling lights), and
+   * falling off with distance and the angle to the lamp. Light never passes
+   * through a wall into the next room. Filled in by svg3d (this._lamps).
+   */
+  sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1) {
+    const lamps = this._lamps;
+    if (!lamps || !lamps.length) return "";
+    const v = this.view3d();
+    const nl = Math.hypot(nx, ny) || 1;
+    const ux = nx / nl;
+    const uy = ny / nl;
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    const room = this.roomOf(mx + ux * 9, my + uy * 9);
+    if (!room) return "";
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const L2 = dx * dx + dy * dy || 1;
+    let out = "";
+    for (const g of lamps) {
+      if (g.room !== room) continue;
+      const t = Math.max(0, Math.min(1, ((g.x - x1) * dx + (g.y - y1) * dy) / L2));
+      const cx = x1 + dx * t;
+      const cy = y1 + dy * t;
+      const d = Math.hypot(g.x - cx, g.y - cy);
+      if (d > g.rad) continue;
+      const toward = ((g.x - cx) * ux + (g.y - cy) * uy) / (d || 1);
+      if (d > 1 && toward <= 0) continue;
+      const I = g.a * Math.pow(1 - d / g.rad, 1.6) * (0.35 + 0.65 * (d > 1 ? toward : 1)) * this._lightGain;
+      if (I < 0.02) continue;
+      const id = `lf-${this.uid}-${this._lightDefs.length}`;
+      const [sx, sy] = v.proj(cx, cy, z0 + (z1 - z0) * 0.72);
+      const r = Math.max(30, g.rad * 0.6);
+      this._lightDefs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}">
+        <stop offset="0" stop-color="${g.col}" stop-opacity="${Math.min(0.9, I).toFixed(3)}"/>
+        <stop offset="0.6" stop-color="${g.col}" stop-opacity="${Math.min(0.9, I * 0.35).toFixed(3)}"/>
+        <stop offset="1" stop-color="${g.col}" stop-opacity="0"/></radialGradient>`);
+      out += `<polygon points="${qp}" fill="url(#${id})" style="mix-blend-mode:${this._lightBlend}" pointer-events="none"/>`;
+    }
+    return out;
+  }
+
+  /** The floor glow of the room's lamps, laid over a top surface at its own height. */
+  topLight(corners, z) {
+    const lamps = this._lamps;
+    if (!lamps || !lamps.length) return "";
+    const n = corners.length;
+    const cx = corners.reduce((a, c) => a + c[0], 0) / n;
+    const cy = corners.reduce((a, c) => a + c[1], 0) / n;
+    const room = this.roomOf(cx, cy);
+    if (!room) return "";
+    const pts = corners.map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ");
+    const v = this.view3d();
+    let out = "";
+    for (const g of lamps) {
+      if (g.room !== room || Math.hypot(g.x - cx, g.y - cy) > g.rad * 1.1) continue;
+      out += `<polygon points="${pts}" fill="url(#g-${this.uid}-${g.gi})" opacity="${(0.75 * this._lightGain).toFixed(2)}" style="mix-blend-mode:${this._lightBlend}" pointer-events="none"/>`;
+    }
+    return out ? `<g transform="${v.matrix(z)}">${out}</g>` : "";
+  }
+
+  /**
+   * The sun as seen in the plan, from sun.sun (azimuth, elevation) and the
+   * card's `north` (the plan direction of north, degrees clockwise from up).
+   * Returns null at night, with the sun down or without sun.sun.
+   */
+  sunInfo() {
+    if (this.mode() !== "day" || this.c.sun === false) return null;
+    const s = this.st("sun.sun");
+    const az = s && Number(s.attributes.azimuth);
+    const el = s && Number(s.attributes.elevation);
+    if (!s || isNaN(az) || isNaN(el) || el <= 1) return null;
+    const th = ((az - (Number(this.c.north) || 0)) * Math.PI) / 180;
+    const toSun = [Math.sin(th), -Math.cos(th)];
+    const len = Math.max(0.3, Math.min(1.6, 1 / Math.tan((el * Math.PI) / 180)));
+    return { toSun, el, dir: [-toSun[0] * len, -toSun[1] * len] };
   }
 
   /**
@@ -1311,7 +1421,10 @@ class Renderer {
         const dhi = ahi - bhi;
         if ((dlo >= -0.01 && dhi >= -0.01) || (dlo <= 0.01 && dhi <= 0.01)) {
           const shift = (dlo + dhi) / 2;
-          if (Math.abs(shift) > 0.5 && (!shifted || Math.abs(shift) > Math.abs(shifted.shift))) shifted = { shift, along };
+          // Weighted by how much that axis points at the viewer: when the house is
+          // turned, the axis the viewer looks along decides, not the longest overhang.
+          const score = Math.abs(shift * along);
+          if (Math.abs(shift) > 0.5 && (!shifted || score > shifted.score)) shifted = { shift, along, score };
         }
         if (!best || pen < best.pen) best = { pen, ax, along };
       }
@@ -1472,11 +1585,47 @@ class Renderer {
     }
   }
 
+  /**
+   * Sunlight through a window onto the floor: the window opening, from sill to
+   * top, cast along the sun's direction into the room it faces, by day only
+   * and only when the sun is on the outside of that wall.
+   */
+  sunPatch(s, th, sun, sd) {
+    const [ax, ay] = s.a;
+    const [bx, by] = s.b;
+    const L = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = -(by - ay) / L;
+    const ny = (bx - ax) / L;
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    const off = (s.thick || th) / 2 + 6;
+    const inA = this.roomOf(mx + nx * off, my + ny * off);
+    const inB = this.roomOf(mx - nx * off, my - ny * off);
+    if (!!inA === !!inB) return ""; // inside wall or no room: no outside to shine from
+    const sign = inA ? 1 : -1;
+    const room = inA || inB;
+    const ix = nx * sign;
+    const iy = ny * sign;
+    if (sun.toSun[0] * ix + sun.toSun[1] * iy >= 0) return ""; // the sun is on the room's side
+    const v = this.view3d();
+    const zs = v.wallH * 0.32;
+    const zt = v.wallH * 0.92;
+    const h = (s.thick || th) / 2;
+    const a = [ax + ix * h, ay + iy * h];
+    const b = [bx + ix * h, by + iy * h];
+    const at = (p, z) => [p[0] + sd[0] * z, p[1] + sd[1] * z];
+    const quad = [at(a, zs), at(b, zs), at(b, zt), at(a, zt)].map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ");
+    const ri = this.c.rooms.indexOf(room);
+    const op = Math.min(0.75, 0.4 + Math.sin((sun.el * Math.PI) / 180) * 0.6);
+    return `<polygon points="${quad}" clip-path="url(#cp-${this.uid}-${ri})" fill="#ffd46e" fill-opacity="${op.toFixed(2)}"/>`;
+  }
+
   svg3d() {
     const v = this.view3d();
     const P = this.parts();
     const u = this.uid;
     const night = this.mode() === "night";
+    const c3 = this.c;
     const wallCol = night
       ? { top: "#8a93a8", side: "#5d667b", side2: "#4e566a", edge: "#3f475a" }
       : { top: "#ffffff", side: "#dfe4ee", side2: "#c9d0de", edge: "#b8c0cf" };
@@ -1487,8 +1636,21 @@ class Renderer {
     const contact = [];
     const pits = [];
     const pitDefs = [];
-    // Light from the upper left of the screen: shadows fall right and a little towards the viewer.
-    const sd = [v.cos * 0.5 + v.sin * 0.22, -v.sin * 0.5 + v.cos * 0.22];
+    // Lamps that light walls and furniture (same radius and strength as the floor glow).
+    const gs = c3.glow_strength === undefined ? 1 : Number(c3.glow_strength);
+    this._lightDefs = [];
+    this._lightGain = night ? 1 : 0.55;
+    this._lightBlend = night ? "screen" : "normal";
+    this._lamps = c3.light_3d === false ? [] : this.glowSources().map((g, gi) => {
+      if (!g.room) return null;
+      const bb = bbox(g.room.points);
+      const [r0, g0, b0] = g.rgb;
+      return { ...g, gi, col: `rgb(${r0},${g0},${b0})`, rad: Math.max(bb.w, bb.h) * 0.85, a: Math.min(0.95, 0.25 + 0.7 * g.level) * gs };
+    }).filter(Boolean);
+    // Shadows follow the real sun by day; otherwise light from the upper left of the screen.
+    const sun = this.sunInfo();
+    const sd = sun ? sun.dir : [v.cos * 0.5 + v.sin * 0.22, -v.sin * 0.5 + v.cos * 0.22];
+    const sunPatches = [];
     const shadowOf = (foot, z) => {
       const pts = [...foot, ...foot.map(([x, y]) => [x + sd[0] * z, y + sd[1] * z])];
       return `<polygon points="${hull(pts).map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
@@ -1509,6 +1671,7 @@ class Renderer {
         svg = this.prism(foot, 0, sill, wallCol) + this.prism(foot, sill, v.wallH, glassCol, { sideExtra: 'fill-opacity="0.45"', topExtra: 'fill-opacity="0.6"' });
       } else svg = this.prism(foot, 0, v.wallH, wallCol);
       cast.push(shadowOf(foot, s.kind === "glass" ? v.wallH * 0.45 : v.wallH));
+      if (sun && s.kind === "glass") sunPatches.push(this.sunPatch(s, th, sun, sd));
       items.push({ d: v.depth((ax + bx) / 2, (ay + by) / 2), foot, z: v.wallH, svg });
     }
 
@@ -1561,7 +1724,7 @@ class Renderer {
         return;
       }
       const body = this.prism(corners, 0, z, furnCol, { noTop: true });
-      const top = `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>`;
+      const top = `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>` + this.topLight(furnitureCorners(f, w, h), z);
       items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: body + top });
     });
 
@@ -1574,9 +1737,10 @@ class Renderer {
       })
       .join("");
     return `<svg class="plan" viewBox="${vx} ${vy} ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
-      <defs>${P.defs.join("")}${pitDefs.join("")}</defs>
+      <defs>${P.defs.join("")}${pitDefs.join("")}${this._lightDefs.join("")}</defs>
       <g transform="${v.matrix(0)}">
         <g filter="url(#sh-${u})">${P.floor.join("")}</g>
+        <g pointer-events="none" filter="url(#ct-${u})">${sunPatches.join("")}</g>
         ${this.depthLayer(P, cast, contact)}
       </g>
       <g transform="${v.matrix(0)}">
@@ -1795,7 +1959,7 @@ function defaultTap(entity) {
   return { action: "more-info" };
 }
 
-function bindPress(el, onTap, onHold, onDouble) {
+function bindPressRaw(el, onTap, onHold, onDouble) {
   let timer = null;
   let held = false;
   let lastTap = 0;
@@ -1980,13 +2144,27 @@ class GlowFloorplanCard extends HTMLElement {
     return { lit, motion };
   }
 
-  _render(force) {
-    if (!this._config || !this._hass) return;
+  /** The renderer for the current floor, view and turn angle. */
+  _makeRenderer() {
     const view = this._config.view_toggle === false ? (this._config.view === "3d" ? "3d" : "2d") : this._currentView();
     const fi = this._currentFloor();
     this._fv = floorView(this._config, fi);
-    const r = new Renderer(this._fv, this._hass, { uid: this._uid, is3d: view === "3d" });
-    let sig = view + fi + r.signature();
+    const is3d = view === "3d";
+    const turnable = is3d && (this._config.view_3d || {}).interactive !== false;
+    const angle = turnable ? this._turnAngle() : null;
+    let ropts = { uid: this._uid, is3d };
+    if (angle !== null) {
+      const base = new Renderer(this._fv, this._hass, { is3d }).view3d().vb;
+      ropts = { ...ropts, angle, aspect: base[2] / base[3] };
+    }
+    return { r: new Renderer(this._fv, this._hass, ropts), view, fi, turnable, angle };
+  }
+
+  _render(force) {
+    if (!this._config || !this._hass) return;
+    if (this._turning) return; // redrawn when the gesture ends
+    const { r, view, fi, turnable, angle } = this._makeRenderer();
+    let sig = view + fi + (angle === null ? "" : angle.toFixed(1)) + r.signature();
     if (this._config.floors.length > 1)
       this._config.floors.forEach((_, i) => i !== fi && (sig += new Renderer(floorView(this._config, i), this._hass).signature()));
     if (!force && sig === this._sig) return;
@@ -1994,6 +2172,8 @@ class GlowFloorplanCard extends HTMLElement {
     const fr = r.frame();
     const err = this._layoutError ? `<div class="warn">${esc(this._layoutError)}</div>` : "";
     const title = this._config.title ? `<h1 class="card-header">${esc(this._config.title)}</h1>` : "";
+    const changed = turnable && (angle !== null || (this._zoom && this._zoom.z > 1.01));
+    const reset = changed ? `<button class="resetbtn" title="Nulstil drejning og zoom">⟲</button>` : "";
     const toggle = this._config.view_toggle === false ? "" :
       `<button class="viewbtn" title="Skift mellem 2D og 3D"><span class="${view === "2d" ? "on" : ""}">2D</span><span class="${view === "3d" ? "on" : ""}">3D</span></button>`;
     const floors = this._config.floors.length < 2 ? "" :
@@ -2005,21 +2185,216 @@ class GlowFloorplanCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${STYLES}</style>
       <ha-card>${title}${err}
         <div class="outer">
-          ${floors || toggle ? `<div class="toolbar">${floors}${toggle}</div>` : ""}
-          <div class="wrap" style="aspect-ratio:${fr.ratio}">
-            ${r.svg()}
-            <div class="layer">${r.devicesHtml()}</div>
+          ${floors || toggle || reset ? `<div class="toolbar">${floors}${reset}${toggle}</div>` : ""}
+          <div class="wrap${turnable ? " turn" : ""}" style="aspect-ratio:${fr.ratio}">
+            <div class="zoom" style="${this._zoomCss(turnable)}">
+              ${r.svg()}
+              <div class="layer">${r.devicesHtml()}</div>
+            </div>
           </div>
         </div>
       </ha-card>`;
     this.shadowRoot.querySelectorAll(".floorbar button").forEach((b) => b.addEventListener("click", () => this._setFloor(Number(b.dataset.floor))));
     const btn = this.shadowRoot.querySelector(".viewbtn");
     if (btn) btn.addEventListener("click", () => this._toggleView());
+    const rb = this.shadowRoot.querySelector(".resetbtn");
+    if (rb) rb.addEventListener("click", () => this._resetTurn());
+    if (turnable) this._bindTurn(this.shadowRoot.querySelector(".wrap"));
     this._bind();
+  }
+
+  /* ---------- Turn and zoom in 3D ---------- */
+
+  _turnKey() {
+    return `glow-floorplan-angle:${location.pathname}`;
+  }
+
+  /** The angle the user turned the 3D view to, or null for the configured one. */
+  _turnAngle() {
+    if (this._angle === undefined) {
+      this._angle = null;
+      try {
+        const v = window.localStorage.getItem(this._turnKey());
+        if (v !== null && !isNaN(Number(v))) this._angle = Number(v);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    return this._angle;
+  }
+
+  _zoomCss(on) {
+    const z = on && this._zoom ? this._zoom : { z: 1, tx: 0, ty: 0 };
+    return z.z > 1.001 ? `transform:translate(${z.tx.toFixed(1)}px,${z.ty.toFixed(1)}px) scale(${z.z.toFixed(3)})` : "";
+  }
+
+  _resetTurn() {
+    this._angle = null;
+    this._zoom = null;
+    try {
+      window.localStorage.removeItem(this._turnKey());
+    } catch (e) {
+      /* ignore */
+    }
+    this._render(true);
+  }
+
+  /** Keeps the zoomed plan covering the frame: no empty edge can be dragged in. */
+  _clampZoom(W, H) {
+    const z = this._zoom;
+    z.z = Math.max(1, Math.min(4, z.z));
+    z.tx = Math.min(0, Math.max(W * (1 - z.z), z.tx));
+    z.ty = Math.min(0, Math.max(H * (1 - z.z), z.ty));
+  }
+
+  /**
+   * One finger (or the mouse) dragged sideways turns the house; two fingers
+   * pinch to zoom, move to pan and twist to turn. A vertical swipe still
+   * scrolls the page. Ctrl + wheel (and a trackpad pinch) zooms on desktop.
+   * The angle is remembered per dashboard; the ⟲ button resets it.
+   */
+  _bindTurn(wrap) {
+    if (!wrap) return;
+    const pts = new Map();
+    let g = null;
+    const zoomEl = () => wrap.querySelector(".zoom");
+    const applyZoom = () => {
+      const el = zoomEl();
+      if (el) el.style.transform = this._zoomCss(true).replace("transform:", "");
+    };
+    const defAngle = () => {
+      const o = this._config.view_3d || {};
+      return o.angle ?? 30;
+    };
+    // While turning only the plan inside the frame is redrawn, so the frame
+    // keeps the pointer and the gesture is not interrupted.
+    const redraw = () => {
+      if (this._raf) return;
+      this._raf = requestAnimationFrame(() => {
+        this._raf = 0;
+        const el = zoomEl();
+        if (!el) return;
+        const { r } = this._makeRenderer();
+        el.innerHTML = `${r.svg()}<div class="layer">${r.devicesHtml()}</div>`;
+        this._bind();
+      });
+    };
+    const mid = () => {
+      const [a, b] = [...pts.values()];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(b.y - a.y, b.x - a.x) };
+    };
+    wrap.addEventListener("pointerdown", (ev) => {
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const rect = wrap.getBoundingClientRect();
+      if (!this._zoom) this._zoom = { z: 1, tx: 0, ty: 0 };
+      const base = { angle: this._angle ?? defAngle(), zoom: { ...this._zoom }, rect };
+      if (pts.size === 1) g = { kind: "maybe", x0: ev.clientX, y0: ev.clientY, ...base };
+      else if (pts.size === 2) {
+        const m = mid();
+        g = { kind: "pinch", m0: m, ...base };
+        this._turning = true;
+        for (const id of pts.keys())
+          try {
+            wrap.setPointerCapture(id);
+          } catch (e) {
+            /* ignore */
+          }
+      }
+    });
+    wrap.addEventListener("pointermove", (ev) => {
+      if (!pts.has(ev.pointerId) || !g) return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (g.kind === "maybe") {
+        const dx = ev.clientX - g.x0;
+        const dy = ev.clientY - g.y0;
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          g.kind = "turn";
+          this._turning = true;
+          wrap.classList.add("dragging");
+          try {
+            wrap.setPointerCapture(ev.pointerId);
+          } catch (e) {
+            /* ignore */
+          }
+        } else if (Math.abs(dy) > 10) g.kind = "scroll";
+      }
+      if (g.kind === "turn") {
+        this._gestureAt = Date.now();
+        this._angle = (((g.angle + (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
+        redraw();
+      } else if (g.kind === "pinch" && pts.size === 2) {
+        this._gestureAt = Date.now();
+        const m = mid();
+        const z0 = g.zoom;
+        const nz = Math.max(1, Math.min(4, z0.z * (m.d / g.m0.d)));
+        // Keep the point under the fingers' midpoint where it is.
+        const px = (g.m0.x - g.rect.left - z0.tx) / z0.z;
+        const py = (g.m0.y - g.rect.top - z0.ty) / z0.z;
+        this._zoom = { z: nz, tx: m.x - g.rect.left - px * nz, ty: m.y - g.rect.top - py * nz };
+        this._clampZoom(g.rect.width, g.rect.height);
+        applyZoom();
+        const twist = ((m.t - g.m0.t) * 180) / Math.PI;
+        if (Math.abs(twist) > 4) {
+          this._angle = (((g.angle - twist) % 360) + 360) % 360;
+          redraw();
+        }
+      }
+    });
+    const end = (ev) => {
+      if (!pts.has(ev.pointerId)) return;
+      pts.delete(ev.pointerId);
+      if (g && (g.kind === "turn" || g.kind === "pinch")) this._gestureAt = Date.now();
+      if (pts.size) {
+        if (g && g.kind === "pinch") g = { kind: "done" }; // one finger left: stop, no turning
+        return;
+      }
+      wrap.classList.remove("dragging");
+      const wasTurning = this._turning;
+      this._turning = false;
+      g = null;
+      if (!wasTurning) return;
+      cancelAnimationFrame(this._raf);
+      this._raf = 0;
+      try {
+        if (this._angle !== null) window.localStorage.setItem(this._turnKey(), String(Math.round(this._angle)));
+      } catch (e) {
+        /* ignore */
+      }
+      this._sig = "";
+      this._render(true); // also shows the reset button
+    };
+    wrap.addEventListener("pointerup", end);
+    wrap.addEventListener("pointercancel", end);
+    wrap.addEventListener(
+      "wheel",
+      (ev) => {
+        if (!ev.ctrlKey) return; // plain wheel scrolls the page
+        ev.preventDefault();
+        const rect = wrap.getBoundingClientRect();
+        const z0 = this._zoom || { z: 1, tx: 0, ty: 0 };
+        const nz = Math.max(1, Math.min(4, z0.z * Math.exp(-ev.deltaY * 0.0025)));
+        const px = (ev.clientX - rect.left - z0.tx) / z0.z;
+        const py = (ev.clientY - rect.top - z0.ty) / z0.z;
+        this._zoom = { z: nz, tx: ev.clientX - rect.left - px * nz, ty: ev.clientY - rect.top - py * nz };
+        this._clampZoom(rect.width, rect.height);
+        applyZoom();
+        clearTimeout(this._wheelT);
+        this._wheelT = setTimeout(() => {
+          this._sig = "";
+          this._render(true);
+        }, 400);
+      },
+      { passive: false }
+    );
   }
 
   _bind() {
     const root = this.shadowRoot;
+    // A tap right after turning or zooming is the end of that gesture, not a tap.
+    const bindPress = (el, tap, hold, dbl) => {
+      const ok = () => !this._gestureAt || Date.now() - this._gestureAt > 350;
+      bindPressRaw(el, () => ok() && tap(), hold && (() => ok() && hold()), dbl && (() => ok() && dbl()));
+    };
     root.querySelectorAll(".dev").forEach((el) => {
       const d = this._fv.devices[Number(el.dataset.dev)];
       if (!d) return;
@@ -2326,6 +2701,9 @@ class GlowFloorplanCardEditor extends HTMLElement {
             </select>
             <label>Glødstyrke</label><input data-g="glow_strength" type="range" min="0" max="1.5" step="0.05" value="${this._config.glow_strength ?? 1}">
             <label>Test bevægelse</label><input data-g="preview_motion" type="checkbox" ${this._config.preview_motion ? "checked" : ""}>
+            <label>Nord</label><div class="grid2"><select data-g="north">${[[0, "Op"], [90, "Højre"], [180, "Ned"], [270, "Venstre"]].map(([v, t]) => `<option value="${v}" ${Number(this._config.north || 0) === v ? "selected" : ""}>${t}</option>`).join("")}</select><span class="hint">Hvor nord vender på tegningen (solen i 3D)</span></div>
+            <label>Sol i 3D</label><input data-g="sun" type="checkbox" ${this._config.sun === false ? "" : "checked"}>
+            <label>Lys på vægge</label><input data-g="light_3d" type="checkbox" ${this._config.light_3d === false ? "" : "checked"}>
           </div>
         </details>
         <datalist id="ents">${this._entityOptions()}</datalist>
@@ -3107,6 +3485,9 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "theme") inp.value === "auto" ? delete c.theme : (c.theme = inp.value);
     if (key === "glow_strength") Number(inp.value) === 1 ? delete c.glow_strength : (c.glow_strength = Number(inp.value));
     if (key === "preview_motion") inp.checked ? (c.preview_motion = true) : delete c.preview_motion;
+    if (key === "north") Number(inp.value) ? (c.north = Number(inp.value)) : delete c.north;
+    if (key === "sun") inp.checked ? delete c.sun : (c.sun = false);
+    if (key === "light_3d") inp.checked ? delete c.light_3d : (c.light_3d = false);
     this._emit();
     this._renderStage();
   }
