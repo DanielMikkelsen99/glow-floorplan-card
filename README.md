@@ -243,6 +243,8 @@ light_3d: true     # false: lamps light only the floor
 
 Set `north` once so the sun comes from the right side: if north on your plan points to the right, use `90`; to the bottom, `180`; to the left, `270`.
 
+Once `north` is set, a small compass in the lower left corner of the plan shows where north is (in 3D it turns with the house). `compass: false` hides it; `compass: true` shows it even without `north`.
+
 ### Robots
 
 Vacuums and mowers pulse green while they work and red on error (`ring_color`, `error_color` to change).

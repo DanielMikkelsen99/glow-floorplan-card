@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.8.1";
+const VERSION = "1.9.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -664,6 +664,12 @@ const STYLES = `
   .wrap svg.plan { display: block; width: 100%; height: auto; }
   .layer { position: absolute; inset: 0; pointer-events: none; }
   .wrap.turn { touch-action: pan-y; overflow: hidden; cursor: grab; }
+  .compass { position: absolute; left: 8px; bottom: 8px; pointer-events: none; line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
+  .compass .cbg { fill: rgba(255,255,255,.85); stroke: rgba(0,0,0,.12); }
+  .compass .cs { fill: #9aa3b3; }
+  .compass .ct { fill: #2e3442; }
+  .compass.night .cbg { fill: rgba(30,36,52,.8); stroke: rgba(255,255,255,.15); }
+  .compass.night .ct { fill: #fff; }
   .wrap.turn.dragging { cursor: grabbing; }
   .zoom { position: relative; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
   .resetbtn {
@@ -1762,6 +1768,31 @@ class Renderer {
     </svg>`;
   }
 
+  /**
+   * A small compass in the corner of the plan, pointing to north as set with
+   * `north`. In 3D it turns with the house. Shown when `north` is set, or
+   * always with `compass: true`; `compass: false` hides it.
+   */
+  compassHtml() {
+    const c = this.c;
+    if (c.compass === false || (c.north === undefined && c.compass !== true)) return "";
+    const N = ((Number(c.north) || 0) * Math.PI) / 180;
+    const nx = Math.sin(N);
+    const ny = -Math.cos(N);
+    let deg = (Number(c.north) || 0);
+    if (this.is3d) {
+      const v = this.view3d();
+      const [ax, ay] = v.proj(0, 0, 0);
+      const [bx, by] = v.proj(nx * 100, ny * 100, 0);
+      deg = (Math.atan2(bx - ax, -(by - ay)) * 180) / Math.PI;
+    }
+    const night = this.mode() === "night";
+    return `<div class="compass ${night ? "night" : ""}" title="Nord"><svg viewBox="-24 -24 48 48" width="40" height="40">
+      <circle r="22" class="cbg"/>
+      <g transform="rotate(${deg.toFixed(1)})"><path d="M0 -11 L4.5 1.5 L0 -1 L-4.5 1.5 Z" fill="#e5484d"/><path d="M0 11 L4.5 1.5 L0 -1 L-4.5 1.5 Z" class="cs"/>
+      <text y="-14.6" text-anchor="middle" dominant-baseline="central" font-family="Helvetica,Arial,sans-serif" font-size="7.5" font-weight="700" class="ct" transform="rotate(${(-deg).toFixed(1)} 0 -14.6)">N</text></g></svg></div>`;
+  }
+
   /** Aspect ratio and position mapping for the HTML icon layer. */
   frame() {
     if (!this.is3d) {
@@ -2193,6 +2224,7 @@ class GlowFloorplanCard extends HTMLElement {
               ${r.svg()}
               <div class="layer">${r.devicesHtml()}</div>
             </div>
+            ${r.compassHtml()}
           </div>
         </div>
       </ha-card>`;
@@ -2278,6 +2310,8 @@ class GlowFloorplanCard extends HTMLElement {
         if (!el) return;
         const { r } = this._makeRenderer();
         el.innerHTML = `${r.svg()}<div class="layer">${r.devicesHtml()}</div>`;
+        const cp = wrap.querySelector(".compass");
+        if (cp) cp.outerHTML = r.compassHtml();
         this._bind();
       });
     };

@@ -117,7 +117,7 @@ Vinklen huskes pr. dashboard i den browser. Knappen **⟲** ved siden af 2D/3D s
 
 I 3D lyser lamperne ikke kun på gulvet: væggene og møblerne i lampens eget rum får lampens farve, kraftigst tæt på lampen og på de flader, der vender mod den. Lyset stopper ved væggene.
 
-Om dagen falder skyggerne efter den rigtige sol (`sun.sun`), og hvor solen skinner på et vindue, falder der et stykke sollys ind på gulvet. Sæt `north` til den retning, nord vender på din tegning, i grader med uret fra op: 0 er op, 90 til højre, 180 ned og 270 til venstre. `sun: false` giver faste skygger, og `light_3d: false` lader lamperne kun lyse på gulvet.
+Om dagen falder skyggerne efter den rigtige sol (`sun.sun`), og hvor solen skinner på et vindue, falder der et stykke sollys ind på gulvet. Sæt `north` til den retning, nord vender på din tegning, i grader med uret fra op: 0 er op, 90 til højre, 180 ned og 270 til venstre. `sun: false` giver faste skygger, og `light_3d: false` lader lamperne kun lyse på gulvet. Når nord er sat, viser et lille kompas nederst til venstre på tegningen, hvor nord er; i 3D drejer det med huset. `compass: false` skjuler det.
 
 ### Kopiér og indsæt
 
