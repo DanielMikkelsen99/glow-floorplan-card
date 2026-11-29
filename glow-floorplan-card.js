@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.11.1";
+const VERSION = "1.12.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -55,15 +55,15 @@ const PALETTE = {
   },
   night: {
     bg: "transparent",
-    floorA: "#3b4254",
-    floorB: "#2e3442",
-    wall: "#646d82",
-    opening: "#353b4b",
-    dash: "#555d70",
-    text: "#aab3c7",
+    floorA: "#3a342e",
+    floorB: "#2f2a25",
+    wall: "#5e574f",
+    opening: "#38332e",
+    dash: "#5d564e",
+    text: "#cfc4b6",
     shadow: 0.6,
-    ao: 0.52,
-    cast: 0.4,
+    ao: 0.55,
+    cast: 0.42,
   },
 };
 
@@ -429,7 +429,7 @@ const FLOORS = {
 
 const FURN_PALETTE = {
   day: { fur: "#fbfaf8", line: "#bdb6ab", accent: "#e9e5df", soft: "#f6f4f0", wood: "#d2aa7c", metal: "#c9ccd1", side: "#e4e1dc", side2: "#d4d0ca", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#bb9165", woodSide2: "#a98055", fabric: "#e8e4dd", fabricSide: "#d8d3cb", fabricSide2: "#c9c3ba", leg: "#5f5146", linen: "#ffffff", linenSide: "#eceae6", linenSide2: "#dfdcd7", throw: "#8e949d", throwSide: "#7b818a", throwSide2: "#6d737c", pot: "#c98a63", potSide: "#b07650", potSide2: "#9c6744", leaf: "#6f9a5b", leaf2: "#55804a", leaf3: "#8db574", rug: "#cfc6b8", rugEdge: "#b9ae9d", water: ["#bcd9ea", "#a9cbe0", "#98bdd4"], book: ["#7d8fa6", "#b9785f", "#d7c28f", "#7f9c84", "#a97f9b"] },
-  night: { fur: "#5c6274", line: "#7d8496", accent: "#4f5566", soft: "#565c6d", wood: "#6a5644", metal: "#6d778d", side: "#474d5d", side2: "#3e4352", screen: "#1a1d25", screenEdge: "#3d4456", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#575c6a", fabricSide: "#4a4f5c", fabricSide2: "#404451", leg: "#2c2620", linen: "#6a7082", linenSide: "#5a6071", linenSide2: "#4f5464", throw: "#3e434e", throwSide: "#353942", throwSide2: "#2e3139", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5f72", "#41566a", "#3a4d60"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
+  night: { fur: "#5e5851", line: "#7d746a", accent: "#524c46", soft: "#58524c", wood: "#6a5644", metal: "#6b655e", side: "#4b4641", side2: "#413c38", screen: "#1a1a1c", screenEdge: "#3e3b38", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#5b554f", fabricSide: "#4e4944", fabricSide2: "#45403b", leg: "#2c2620", linen: "#6c665f", linenSide: "#5e5852", linenSide2: "#544e48", throw: "#43403c", throwSide: "#393634", throwSide2: "#312f2d", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5a66", "#41505c", "#3a4752"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
 };
 
 /** Colours for a 3D furniture part by material. */
@@ -576,14 +576,26 @@ function furniture3dParts(type, w, h, z, q) {
       add(0, 0, w, h - 1, 4, z, "wood");
       legs(0, 0, w, h - 1, 4, 4, 2);
       const k = (z - 8) / 3;
-      for (let i = 0; i < 3; i++) add(2, h - 1, w - 2, h, 6 + i * k + 1, 6 + (i + 1) * k - 1, "wood");
+      for (let i = 0; i < 3; i++) {
+        add(2, h - 1, w - 2, h, 6 + i * k + 1, 6 + (i + 1) * k - 1, "wood");
+        add(w / 2 - 8, h, w / 2 + 8, h + 1.4, 6 + i * k + k * 0.55, 6 + i * k + k * 0.55 + 2, "leg");
+      }
       return P;
     }
-    case "cabinet":
-      add(0, 0, w, h - 1, 0, z, "box");
-      add(2, h - 1, w / 2 - 1, h, 4, z - 4, "soft");
-      add(w / 2 + 1, h - 1, w - 2, h, 4, z - 4, "soft");
+    case "cabinet": {
+      // Wardrobe: plinth, body, a door per ~45 cm with a long bar handle each.
+      add(1, 0, w - 1, h - 3, 0, 6, "plinth");
+      add(0, 0, w, h - 1.5, 6, z, "box");
+      const nd = Math.max(2, Math.round(w / 45));
+      const dw = (w - 3) / nd;
+      for (let i = 0; i < nd; i++) {
+        const x0 = 1.5 + i * dw;
+        add(x0 + 0.6, h - 1.5, x0 + dw - 0.6, h, 8, z - 2, "soft");
+        const hx = i % 2 ? x0 + 4 : x0 + dw - 6;
+        add(hx, h, hx + 2, h + 1.6, z * 0.45, z * 0.62, "leg");
+      }
       return P;
+    }
     case "nightstand":
       add(0, 0, w, h, z - 3, z, "wood");
       add(0, 0, w, h - 1, 14, z - 3, "wood");
@@ -752,7 +764,7 @@ function floorPatterns(u, mode) {
   };
   return [
     pat("carpet", 6, 6, `<rect width="6" height="6" fill="${n ? "#4f4b47" : "#cdc6bc"}"/><circle cx="1.5" cy="1.5" r="0.9" fill="${n ? "rgba(255,255,255,0.05)" : "rgba(90,70,50,0.10)"}"/><circle cx="4.5" cy="4.5" r="0.9" fill="${n ? "rgba(255,255,255,0.05)" : "rgba(90,70,50,0.10)"}"/>`),
-    tiles("tiles", 26, n ? ["#4f5560", "#4b515b", "#535963"] : ["#eceef0", "#e8eaed", "#f0f1f3", "#e5e8eb"], n ? "#3a3f48" : "#c9ced5", 3, 1.6),
+    tiles("tiles", 26, n ? ["#57524c", "#524d48", "#5b5650"] : ["#eceef0", "#e8eaed", "#f0f1f3", "#e5e8eb"], n ? "#3e3a36" : "#c9ced5", 3, 1.6),
     tiles("klinker", 50, n ? ["#5a524b", "#554d46", "#5e5650"] : ["#cdbfae", "#c7b8a6", "#d3c6b6"], n ? "#3f3934" : "#a99a88", 5, 2.2),
     boards("wood", 360, 16, 6, 90, 210, oak, 11),
     herringbone(),
@@ -776,13 +788,14 @@ function furnitureDrawing(type, w, h, q, part = "all") {
     case "single_bed":
     case "double_bed": {
       const n = type === "double_bed" ? 2 : 1;
-      out.push(R(0, 0, w, h, q.fur, 6));
-      out.push(R(0, 0, w, h * 0.06, q.accent, 3));
+      out.push(R(0, 0, w, h, q.wood, 4));
+      out.push(R(2, h * 0.05, w - 4, h * 0.95 - 2, q.linen, 6));
       const gap = 6;
       const pw = (w - 12 - gap * (n - 1)) / n;
-      for (let i = 0; i < n; i++) out.push(R(6 + i * (pw + gap), h * 0.09, pw, h * 0.15, q.soft, 7));
-      out.push(R(3, h * 0.3, w - 6, h * 0.7 - 3, q.accent, 6));
-      out.push(L(3, h * 0.38, w - 3, h * 0.38, 'stroke-opacity="0.6"'));
+      for (let i = 0; i < n; i++) out.push(R(6 + i * (pw + gap), h * 0.08, pw, h * 0.14, q.linen, 7, `stroke="${q.linenSide2}"`));
+      out.push(R(3, h * 0.27, w - 6, h * 0.71, q.linen, 6, `stroke="${q.linenSide2}"`));
+      out.push(L(3, h * 0.33, w - 3, h * 0.33, `stroke="${q.linenSide2}"`));
+      out.push(`<rect x="2" y="${h * 0.7}" width="${w - 4}" height="${h * 0.16}" fill="${q.throw}"/>`);
       break;
     }
     case "sofa_2":
@@ -1101,6 +1114,19 @@ const STYLES = `
   @media (prefers-reduced-motion: reduce) { .pulse, .ring { animation: none; opacity: .6; } }
 `;
 
+/**
+ * How high a lamp hangs (plan units, ≈ 1.2 cm), from `light_height` or its icon:
+ * ceiling lights high up, floor lamps at head height, table lamps low.
+ * Decides how long the shadows of furniture in its light are.
+ */
+function lampHeight(d) {
+  if (Number(d.light_height) > 0) return Number(d.light_height);
+  const i = String(d.icon || "");
+  if (/desk|table|bedside|night/.test(i)) return 75;
+  if (/lamp|floor/.test(i) && !/ceiling|pendant|chandelier/.test(i)) return 130;
+  return 200;
+}
+
 class Renderer {
   constructor(config, hass, opts = {}) {
     this.c = config;
@@ -1256,7 +1282,7 @@ class Renderer {
       if (!wants || d.type === "label") continue;
       const s = this.st(d.entity);
       if (!isOn(s)) continue;
-      out.push({ x: d.x, y: d.y, rgb: lightColor(s, d.glow_color), level: brightnessOf(s), room: this.roomOf(d.x, d.y) });
+      out.push({ x: d.x, y: d.y, rgb: lightColor(s, d.glow_color), level: brightnessOf(s), room: this.roomOf(d.x, d.y), z: lampHeight(d) });
     }
     // Room-level lights without a placed icon glow from the room centre.
     for (const r of this.c.rooms) {
@@ -1264,7 +1290,7 @@ class Renderer {
         const s = this.st(id);
         if (!isOn(s)) continue;
         const b = bbox(r.points);
-        out.push({ x: b.cx, y: b.cy, rgb: lightColor(s), level: brightnessOf(s), room: r });
+        out.push({ x: b.cx, y: b.cy, rgb: lightColor(s), level: brightnessOf(s), room: r, z: 200 });
       }
     }
     return out;
@@ -1299,6 +1325,7 @@ class Renderer {
       <filter id="ao-${u}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${(ww * 0.55).toFixed(1)}"/></filter>
       <filter id="cs-${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
       <filter id="ct-${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
+      <filter id="ls-${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.5"/></filter>
       <linearGradient id="sd-${u}" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#fff" stop-opacity="${this.mode() === "night" ? 0.06 : 0.25}"/>
         <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
@@ -1374,30 +1401,71 @@ class Renderer {
     });
 
     const night = this.mode() === "night";
+    // Furniture that can block a lamp: footprint and height, from the pieces as drawn.
+    const blockers = c.furniture
+      .map((f) => {
+        const [w, h, spec] = furnitureSize(f);
+        if (spec.flat || spec.down || spec.tv || !(spec.z > 8)) return null;
+        const corners = furnitureCorners(f, w, h);
+        const cxf = corners.reduce((a2, p2) => a2 + p2[0], 0) / 4;
+        const cyf = corners.reduce((a2, p2) => a2 + p2[1], 0) / 4;
+        // Dining tables and desks: the top blocks the light, the floor under it is open
+        // apart from the chairs, so use the inset table top only.
+        let foot = corners;
+        if (spec.inset) {
+          const [l, t2, r2, b2] = spec.inset;
+          foot = [[l, t2], [w - r2, t2], [w - r2, h - b2], [l, h - b2]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
+        }
+        return { foot, z: spec.z, room: this.roomOf(cxf, cyf) };
+      })
+      .filter(Boolean);
     this.glowSources().forEach((g, gi) => {
       const [r, gg, b] = g.rgb;
       const col = `rgb(${r},${gg},${b})`;
       // The hot centre of the pool is paler, as a lit floor washes out towards white.
       const mix = (k) => `rgb(${Math.round(r + (255 - r) * k)},${Math.round(gg + (255 - gg) * k)},${Math.round(b + (255 - b) * k)})`;
-      const a = Math.min(0.95, 0.25 + 0.7 * g.level) * glowStrength;
+      const a = Math.min(0.95, 0.3 + 0.65 * g.level) * glowStrength;
       if (g.room) {
         const ri = c.rooms.indexOf(g.room);
-        const bb = bbox(g.room.points);
-        const size = Math.max(bb.w, bb.h);
-        // A pool of light around the lamp that fades out, sized by brightness,
-        // plus a faint bounce that tints the rest of the room.
-        const rad = Math.min(size * 0.95, (c.glow_radius || 130) * (0.75 + 0.65 * g.level));
-        const k = night ? 1 : 0.8;
+        // A glow around the lamp itself, sized by brightness; the rest of the room stays dark.
+        const rad = (c.glow_radius || 95) * (0.6 + 0.6 * g.level);
+        const k = night ? 1.3 : 0.75;
         out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${g.x}" cy="${g.y}" r="${rad.toFixed(1)}">
-          <stop offset="0" stop-color="${mix(0.45)}" stop-opacity="${(a * k).toFixed(3)}"/>
-          <stop offset="0.18" stop-color="${mix(0.2)}" stop-opacity="${(a * 0.85 * k).toFixed(3)}"/>
-          <stop offset="0.45" stop-color="${col}" stop-opacity="${(a * 0.45 * k).toFixed(3)}"/>
-          <stop offset="0.75" stop-color="${col}" stop-opacity="${(a * 0.14 * k).toFixed(3)}"/>
+          <stop offset="0" stop-color="${mix(0.55)}" stop-opacity="${Math.min(1, a * 1.1 * k).toFixed(3)}"/>
+          <stop offset="0.15" stop-color="${mix(0.25)}" stop-opacity="${(a * 0.9 * k).toFixed(3)}"/>
+          <stop offset="0.4" stop-color="${col}" stop-opacity="${(a * 0.5 * k).toFixed(3)}"/>
+          <stop offset="0.7" stop-color="${col}" stop-opacity="${(a * 0.16 * k).toFixed(3)}"/>
           <stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`);
-        const bounce = (night ? 0.16 : 0.07) * a;
+        // Shadows: furniture in the glow blocks the light behind it, longer the
+        // taller it is compared with the lamp. The piece itself stays lit.
+        const H = g.z || 200;
+        const shadows = [];
+        const tops = [];
+        for (const bl of blockers) {
+          if (bl.room !== g.room) continue;
+          const near = Math.min(...bl.foot.map(([x, y]) => Math.hypot(x - g.x, y - g.y)));
+          if (near > rad) continue;
+          if (pointInPolygon(g.x, g.y, bl.foot)) continue; // lamp above the piece: it lights it from above
+          const zf = Math.min(bl.z, H * 0.92);
+          const ext = bl.foot.map(([x, y]) => {
+            const dx = x - g.x;
+            const dy = y - g.y;
+            const k2 = Math.min(rad * 2.5 / (Math.hypot(dx, dy) || 1), zf / (H - zf));
+            return [x + dx * k2, y + dy * k2];
+          });
+          shadows.push(`<polygon points="${hull([...bl.foot, ...ext]).map((q2) => q2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`);
+          tops.push(`<polygon points="${bl.foot.map((q2) => q2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`);
+        }
+        let mask = "";
+        if (shadows.length && c.light_shadows !== false) {
+          out.defs.push(`<mask id="gm-${u}-${gi}" maskUnits="userSpaceOnUse" x="${g.x - rad - 5}" y="${g.y - rad - 5}" width="${rad * 2 + 10}" height="${rad * 2 + 10}">
+            <rect x="${g.x - rad - 5}" y="${g.y - rad - 5}" width="${rad * 2 + 10}" height="${rad * 2 + 10}" fill="#fff"/>
+            <g fill="#000" fill-opacity="0.82" filter="url(#ls-${u})">${shadows.join("")}</g>
+            <g fill="#fff">${tops.join("")}</g></mask>`);
+          mask = ` mask="url(#gm-${u}-${gi})"`;
+        }
         out.glow.push(`<g class="glow" clip-path="url(#cp-${u}-${ri})" style="mix-blend-mode:${night ? "screen" : "normal"}">
-          <rect x="${bb.minX - 20}" y="${bb.minY - 20}" width="${bb.w + 40}" height="${bb.h + 40}" fill="${col}" fill-opacity="${bounce.toFixed(3)}"/>
-          <circle cx="${g.x}" cy="${g.y}" r="${rad.toFixed(1)}" fill="url(#g-${u}-${gi})"/></g>`);
+          <circle cx="${g.x}" cy="${g.y}" r="${rad.toFixed(1)}" fill="url(#g-${u}-${gi})"${mask}/></g>`);
       } else {
         const rad = c.outdoor_glow_radius || 70;
         out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${g.x}" cy="${g.y}" r="${rad}">
@@ -1518,8 +1586,48 @@ class Renderer {
 
   /* ---------- 3D (oblique "dollhouse" view) ---------- */
 
+  /**
+   * The 2D plan seen through a camera straight above its centre: walls and
+   * furniture keep their height, so their tops lean out from the middle and
+   * the inner sides of the walls show, like a photo taken from the ceiling.
+   * Uses the same drawing code as 3D; only the projection differs.
+   */
+  viewPersp() {
+    const [W, H] = this.c.size;
+    const o = this.c.view_3d || {};
+    const wallH = o.wall_height ?? 70;
+    // Centre of the drawn rooms (not of the canvas), so the camera sits over the home.
+    const all = this.c.rooms.flatMap((r) => r.points);
+    const b = all.length ? bbox(all) : { cx: W / 2, cy: H / 2, w: W, h: H };
+    const cx = b.cx;
+    const cy = b.cy;
+    const D = Math.max(b.w, b.h) * (Number(this.c.perspective_distance) || 1.7);
+    const sc = (z) => D / (D - Math.min(z, D * 0.8));
+    const proj = (x, y, z = 0) => {
+      const k = sc(z);
+      return [cx + (x - cx) * k, cy + (y - cy) * k];
+    };
+    const depth = (x, y) => -Math.hypot(x - cx, y - cy);
+    const matrix = (z = 0) => {
+      const k = sc(z);
+      return `matrix(${k} 0 0 ${k} ${cx * (1 - k)} ${cy * (1 - k)})`;
+    };
+    const pts = [];
+    this.c.rooms.forEach((r) => r.points.forEach(([x, y]) => pts.push(proj(x, y, 0), proj(x, y, wallH))));
+    this.c.devices.forEach((d) => pts.push(proj(d.x, d.y, 0)));
+    if (!pts.length) pts.push([0, 0], [W, H]);
+    const m = 40;
+    const minX = Math.min(...pts.map((q) => q[0])) - m;
+    const minY = Math.min(...pts.map((q) => q[1])) - m;
+    const maxX = Math.max(...pts.map((q) => q[0])) + m;
+    const maxY = Math.max(...pts.map((q) => q[1])) + m;
+    // sin/cos describe the oblique view; here they only steer the fallback light direction.
+    return { persp: true, cx, cy, proj, depth, matrix, wallH, sin: 0, cos: 1, s: 1, k: 1, vb: [minX, minY, maxX - minX, maxY - minY] };
+  }
+
   view3d() {
     if (this._v3) return this._v3;
+    if (this.opts.persp) return (this._v3 = this.viewPersp());
     const o = this.c.view_3d || {};
     const ang = ((this.opts.angle ?? o.angle ?? 30) * Math.PI) / 180;
     const s = o.tilt ?? 0.58; // vertical squash of the floor
@@ -1709,9 +1817,10 @@ class Renderer {
       const [x2, y2] = corners[(i + 1) % n];
       const nx = (y2 - y1) * sgn;
       const ny = -(x2 - x1) * sgn;
-      const facing = nx * v.sin + ny * v.cos; // towards the viewer when > 0
+      // Towards the viewer when > 0. From straight above, a side shows when it faces the middle.
+      const facing = v.persp ? nx * (v.cx - (x1 + x2) / 2) + ny * (v.cy - (y1 + y2) / 2) : nx * v.sin + ny * v.cos;
       if (facing <= 0) continue;
-      const lit = nx * v.cos - ny * v.sin < 0; // left-facing sides catch the light
+      const lit = v.persp ? nx + ny * 0.6 < 0 : nx * v.cos - ny * v.sin < 0; // left-facing sides catch the light
       const q = [v.proj(x1, y1, z0), v.proj(x2, y2, z0), v.proj(x2, y2, z1), v.proj(x1, y1, z1)];
       const qp = q.map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ");
       faces.push(`<polygon points="${qp}" fill="${lit ? colors.side : colors.side2}" ${opts.sideExtra || ""} stroke="${colors.edge || "none"}" stroke-width="1"/>`);
@@ -1822,6 +1931,82 @@ class Renderer {
    * the box on the viewer's side of the separating line goes last. The result
    * is a topological sort, with centre depth only as a tie-break.
    */
+  /**
+   * Paint order seen from straight above the centre. For two boxes split by a
+   * line on the floor, the one on the camera's side of that line is in front.
+   * Boxes whose screen outlines cannot overlap get no order.
+   */
+  paintOrderPersp(items) {
+    const v = this.view3d();
+    const n = items.length;
+    const C = [v.cx, v.cy];
+    const proj1 = (pts, [ax, ay]) => {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const [x, y] of pts) {
+        const d = x * ax + y * ay;
+        if (d < lo) lo = d;
+        if (d > hi) hi = d;
+      }
+      return [lo, hi];
+    };
+    const info = items.map((it) => {
+      const f = it.foot || [];
+      const zt = it.z ?? v.wallH;
+      const sp = [];
+      for (const [x, y] of f) sp.push(v.proj(x, y, 0), v.proj(x, y, zt));
+      const xs = sp.map((p) => p[0]);
+      const ys = sp.map((p) => p[1]);
+      const ax = [];
+      for (let i = 0; i < f.length; i++) {
+        const [x1, y1] = f[i];
+        const [x2, y2] = f[(i + 1) % f.length];
+        const L = Math.hypot(x2 - x1, y2 - y1);
+        if (L > 1e-6) ax.push([-(y2 - y1) / L, (x2 - x1) / L]);
+      }
+      const c = f.length ? [f.reduce((a, p) => a + p[0], 0) / f.length, f.reduce((a, p) => a + p[1], 0) / f.length] : C;
+      return { f, ax, c, box: sp.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null };
+    });
+    const front = (A, B) => {
+      if (!A.box || !B.box) return 0;
+      if (A.box[2] <= B.box[0] + 0.5 || B.box[2] <= A.box[0] + 0.5 || A.box[3] <= B.box[1] + 0.5 || B.box[3] <= A.box[1] + 0.5) return 0;
+      for (const ax of [...A.ax, ...B.ax]) {
+        const [alo, ahi] = proj1(A.f, ax);
+        const [blo, bhi] = proj1(B.f, ax);
+        if (Math.min(ahi, bhi) - Math.max(alo, blo) <= 0.01) {
+          const aPlus = alo >= bhi - 0.01;
+          const sep = aPlus ? (alo + bhi) / 2 : (ahi + blo) / 2;
+          const cam = C[0] * ax[0] + C[1] * ax[1];
+          if (Math.abs(cam - sep) < 0.01) return 0;
+          return aPlus === cam > sep ? 1 : -1;
+        }
+      }
+      // Overlapping footprints: the one nearer the middle goes in front.
+      const da = Math.hypot(A.c[0] - C[0], A.c[1] - C[1]);
+      const db = Math.hypot(B.c[0] - C[0], B.c[1] - C[1]);
+      return Math.abs(da - db) < 0.01 ? 0 : da < db ? 1 : -1;
+    };
+    const after = items.map(() => []);
+    const indeg = new Array(n).fill(0);
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        const r = front(info[i], info[j]);
+        if (r > 0) { after[j].push(i); indeg[i]++; }
+        else if (r < 0) { after[i].push(j); indeg[j]++; }
+      }
+    const done = new Array(n).fill(false);
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      let pick = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && indeg[i] === 0 && (pick < 0 || items[i].d < items[pick].d)) pick = i;
+      if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || items[i].d < items[pick].d)) pick = i;
+      done[pick] = true;
+      out.push(items[pick]);
+      for (const m of after[pick]) indeg[m]--;
+    }
+    return out;
+  }
+
   paintOrder(items) {
     const v = this.view3d();
     const vd = [v.sin, v.cos]; // plan direction towards the viewer
@@ -1849,6 +2034,7 @@ class Renderer {
       }
       return out;
     };
+    if (v.persp) return this.paintOrderPersp(items);
     const info = items.map((it) => {
       const f = it.foot || [];
       const cx = f.reduce((a, p) => a + p[0], 0) / (f.length || 1);
@@ -1968,6 +2154,14 @@ class Renderer {
       if (a.p[5] <= b.p[4] + E) return true;
       if (b.p[5] <= a.p[4] + E) return false;
       // Side by side on the floor: the one further from the viewer first.
+      if (v.persp) {
+        // The camera is above (cx, cy): the box on the camera's side of the gap is in front.
+        if (a.bb[2] <= b.bb[0] + E) return v.cx > (a.bb[2] + b.bb[0]) / 2;
+        if (b.bb[2] <= a.bb[0] + E) return v.cx < (b.bb[2] + a.bb[0]) / 2;
+        if (a.bb[3] <= b.bb[1] + E) return v.cy > (a.bb[3] + b.bb[1]) / 2;
+        if (b.bb[3] <= a.bb[1] + E) return v.cy < (b.bb[3] + a.bb[1]) / 2;
+        return a.d < b.d;
+      }
       if (Math.abs(v.sin) > 1e-3) {
         if (a.bb[2] <= b.bb[0] + E) return v.sin > 0;
         if (b.bb[2] <= a.bb[0] + E) return v.sin < 0;
@@ -2128,9 +2322,9 @@ class Renderer {
     const night = this.mode() === "night";
     const c3 = this.c;
     const wallCol = night
-      ? { top: "#8a93a8", side: "#5d667b", side2: "#4e566a", edge: "#3f475a" }
+      ? { top: "#7c746b", side: "#57514a", side2: "#4a4540", edge: "#3b3733" }
       : { top: "#ffffff", side: "#dfe4ee", side2: "#c9d0de", edge: "#b8c0cf" };
-    const glassCol = { top: night ? "#9fc8ea" : "#cfe6f8", side: night ? "#5a8fbf" : "#9cc9ee", side2: night ? "#4d7fac" : "#86b9e3", edge: "none" };
+    const glassCol = { top: night ? "#6f8796" : "#cfe6f8", side: night ? "#3f5868" : "#9cc9ee", side2: night ? "#364d5c" : "#86b9e3", edge: "none" };
     const t = (this.c.wall_width || 24) * 0.55;
     const items = [];
     const cast = [];
@@ -2146,12 +2340,12 @@ class Renderer {
       if (!g.room) return null;
       const bb = bbox(g.room.points);
       const [r0, g0, b0] = g.rgb;
-      const pool = Math.min(Math.max(bb.w, bb.h) * 0.95, (c3.glow_radius || 130) * (0.75 + 0.65 * g.level));
-      return { ...g, gi, col: `rgb(${r0},${g0},${b0})`, rad: pool * 1.35, a: Math.min(0.95, 0.25 + 0.7 * g.level) * gs };
+      const pool = (c3.glow_radius || 95) * (0.6 + 0.6 * g.level);
+      return { ...g, gi, col: `rgb(${r0},${g0},${b0})`, rad: pool * 1.2, a: Math.min(0.95, 0.3 + 0.65 * g.level) * gs };
     }).filter(Boolean);
     // Shadows follow the real sun by day; otherwise light from the upper left of the screen.
     const sun = this.sunInfo();
-    const sd = sun ? sun.dir : [v.cos * 0.5 + v.sin * 0.22, -v.sin * 0.5 + v.cos * 0.22];
+    const sd = sun ? sun.dir : v.persp ? [0.32, 0.42] : [v.cos * 0.5 + v.sin * 0.22, -v.sin * 0.5 + v.cos * 0.22];
     const sunPatches = [];
     const shadowOf = (foot, z) => {
       const pts = [...foot, ...foot.map(([x, y]) => [x + sd[0] * z, y + sd[1] * z])];
@@ -2689,7 +2883,9 @@ class GlowFloorplanCard extends HTMLElement {
     const is3d = view === "3d";
     const turnable = is3d && (this._config.view_3d || {}).interactive !== false;
     const angle = turnable ? this._turnAngle() : null;
-    let ropts = { uid: this._uid, is3d };
+    // 2D on the dashboard is seen through a camera above the middle (perspective_2d: false for flat).
+    const persp = !is3d && this._config.perspective_2d !== false;
+    let ropts = { uid: this._uid, is3d: is3d || persp, persp };
     if (angle !== null) {
       const base = new Renderer(this._fv, this._hass, { is3d }).view3d().vb;
       ropts = { ...ropts, angle, aspect: base[2] / base[3] };

@@ -133,7 +133,15 @@ Under **Gulv** i rum-panelet vælges gulvtæppe, fliser, klinker, træ (plankegu
 
 Står gulvet på **Automatisk**, får badeværelser, toiletter og bryggers (ud fra navnet) fliser, og alle andre rum får plankegulv. **Intet (ensfarvet)** giver det gamle ensfarvede gulv. Vil du ændre standarden for hele kortet, sæt `floor_default` (fx `none` eller `laminate`).
 
-Hver lampe kaster en blød lysplet, der er lysest i midten og klinger ud mod kanten; jo højere lysstyrke, jo større plet. Størrelsen justeres med `glow_radius` (standard 130).
+Hver lampe gløder omkring sig selv i sin egen farve, kraftigst ved lampen og svagere udad; resten af rummet forbliver mørkt. Jo højere lysstyrke, jo større glød. Størrelsen justeres med `glow_radius` (standard 95).
+
+Møbler i lampens glød kaster en blød skygge væk fra lampen. Skyggens længde afhænger af møblets højde og af, hvor højt lampen hænger: loftlamper (ikon med *ceiling*) regnes som højt oppe, standerlamper (*lamp*) i hovedhøjde og bordlamper (*desk*, *table*, *bedside*) lavt. Sæt `light_height` på en enhed for at angive højden selv, eller `light_shadows: false` for at slå skyggerne fra.
+
+### 2D med dybde
+
+På dashboardet ses 2D gennem et kamera lige over midten af boligen: væggene viser top og inderside, og møblerne står op, som et billede taget fra loftet. Editoren viser stadig den flade tegning. `perspective_2d: false` giver den flade tegning på dashboardet, og `perspective_distance` (standard 1.7) styrer kameraets højde – lavere tal giver mere udtalte vægge.
+
+Om natten er farverne mørke og varme i stedet for blågrå, så et rum med tændt lys ligner et hjem om aftenen.
 
 ### Fjernsyn, der lyser
 

@@ -23,7 +23,8 @@ A floor plan card for Home Assistant where every room **glows in the real colour
 
 ### Highlights
 
-- **Real light in 3D.** Each lamp throws a soft pool of light in its real colour, paler and brighter at the centre and fading out, and lights the walls and furniture of its own room. Light never leaks through a wall.
+- **Real light.** Each lamp glows around itself in its real colour, brightest at the lamp and fading out, while the rest of the room stays dark. Furniture in the glow casts a soft shadow away from the lamp, and in 3D the walls and furniture catch the light. Light never leaks through a wall.
+- **2D with depth.** The 2D plan is seen through a camera straight above the middle of the home: walls show their tops and inner sides and furniture stands up, like a photo from the ceiling. `perspective_2d: false` gives the flat plan.
 - **Real sun.** By day, shadows fall where the sun really is (`sun.sun`), and sunlight shines through your windows onto the floor.
 - **Turn and zoom.** Drag sideways to turn the house, pinch (or Ctrl + scroll) to zoom, twist with two fingers. A vertical swipe still scrolls the page.
 - **2D and 3D** with real furniture, doors and windows, stairs, floors and materials.
@@ -70,7 +71,10 @@ type: custom:glow-floorplan-card
 size: [850, 1250]            # canvas units (width, height)
 theme: auto                  # auto (follows sun.sun) | day | night
 glow_strength: 1             # 0–1.5
-glow_radius: 130             # size of the pool of light around a lamp (grows with brightness)
+glow_radius: 95              # size of the glow around a lamp (grows with brightness)
+light_shadows: true          # furniture in a lamp's glow casts a shadow away from it
+perspective_2d: true         # 2D seen from a camera above the middle; false = flat plan
+perspective_distance: 1.7    # camera height (× plan size); lower = more pronounced walls
 floor_default: auto          # auto | none | carpet | tiles | klinker | wood | herringbone | laminate
 rooms:
   - name: Living room
