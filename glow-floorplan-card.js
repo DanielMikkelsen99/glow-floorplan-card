@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -50,8 +50,8 @@ const PALETTE = {
     dash: "#c9d0de",
     text: "#5b6478",
     shadow: 0.5,
-    ao: 0.2,
-    cast: 0.16,
+    ao: 0.34,
+    cast: 0.26,
   },
   night: {
     bg: "transparent",
@@ -62,8 +62,8 @@ const PALETTE = {
     dash: "#555d70",
     text: "#aab3c7",
     shadow: 0.6,
-    ao: 0.38,
-    cast: 0.3,
+    ao: 0.52,
+    cast: 0.4,
   },
 };
 
@@ -245,6 +245,13 @@ const FURNITURE = {
   stairs: { name: "Trappe op", w: 80, h: 230, z: 95, stairs: true },
   stairs_down: { name: "Trappe ned", w: 80, h: 230, z: 40, down: true, depth: 110 },
   tv: { name: "Fjernsyn", w: 120, h: 12, z: 70, tv: true },
+  nightstand: { name: "Natbord", w: 42, h: 38, z: 48 },
+  bathtub: { name: "Badekar", w: 70, h: 160, z: 50 },
+  sink: { name: "Håndvask", w: 55, h: 42, z: 72 },
+  bookshelf: { name: "Reol", w: 90, h: 32, z: 160 },
+  crib: { name: "Tremmeseng", w: 62, h: 120, z: 80 },
+  plant: { name: "Plante", w: 38, h: 38, z: 85, plant: true },
+  rug: { name: "Tæppe (gulv)", w: 200, h: 140, z: 1, flat: true },
 };
 
 /**
@@ -261,8 +268,8 @@ const FLOORS = {
 };
 
 const FURN_PALETTE = {
-  day: { fur: "#ffffff", line: "#b3bccd", accent: "#dde3ee", soft: "#f3f5f9", wood: "#e8dcc9", metal: "#c7ced9", side: "#d6dce7", side2: "#c6cdda", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#d6c2a4", woodSide2: "#c7b08f", fabric: "#d3dae6", fabricSide: "#bfc7d6", fabricSide2: "#aeb7c8", leg: "#9aa3b3" },
-  night: { fur: "#586176", line: "#7d879e", accent: "#4a5368", soft: "#525b70", wood: "#635a4c", metal: "#6d778d", side: "#434b5e", side2: "#3a4253", screen: "#1a1d25", screenEdge: "#3d4456", woodSide: "#544b3e", woodSide2: "#4a4236", fabric: "#4e566a", fabricSide: "#424a5c", fabricSide2: "#3a4152", leg: "#2f3544" },
+  day: { fur: "#fbfaf8", line: "#bdb6ab", accent: "#e9e5df", soft: "#f6f4f0", wood: "#d2aa7c", metal: "#c9ccd1", side: "#e4e1dc", side2: "#d4d0ca", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#bb9165", woodSide2: "#a98055", fabric: "#e8e4dd", fabricSide: "#d8d3cb", fabricSide2: "#c9c3ba", leg: "#5f5146", linen: "#ffffff", linenSide: "#eceae6", linenSide2: "#dfdcd7", throw: "#8e949d", throwSide: "#7b818a", throwSide2: "#6d737c", pot: "#c98a63", potSide: "#b07650", potSide2: "#9c6744", leaf: "#6f9a5b", leaf2: "#55804a", leaf3: "#8db574", rug: "#cfc6b8", rugEdge: "#b9ae9d", water: ["#bcd9ea", "#a9cbe0", "#98bdd4"], book: ["#7d8fa6", "#b9785f", "#d7c28f", "#7f9c84", "#a97f9b"] },
+  night: { fur: "#5c6274", line: "#7d8496", accent: "#4f5566", soft: "#565c6d", wood: "#6a5644", metal: "#6d778d", side: "#474d5d", side2: "#3e4352", screen: "#1a1d25", screenEdge: "#3d4456", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#575c6a", fabricSide: "#4a4f5c", fabricSide2: "#404451", leg: "#2c2620", linen: "#6a7082", linenSide: "#5a6071", linenSide2: "#4f5464", throw: "#3e434e", throwSide: "#353942", throwSide2: "#2e3139", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5f72", "#41566a", "#3a4d60"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
 };
 
 /** Colours for a 3D furniture part by material. */
@@ -275,6 +282,15 @@ function partColors(kind, q) {
     case "leg": return { top: q.leg, side: q.leg, side2: q.leg, edge: "none" };
     case "screen": return { top: q.screen, side: q.screen, side2: q.screen, edge: q.screenEdge };
     case "plinth": return { top: q.side2, side: q.side2, side2: q.side2, edge: "none" };
+    case "linen": return { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
+    case "throw": return { top: q.throw, side: q.throwSide, side2: q.throwSide2, edge: "none", tex: "fabric" };
+    case "pot": return { top: q.potSide2, side: q.pot, side2: q.potSide, edge: "none" };
+    case "white": return { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
+    case "water": return { top: q.water[0], side: q.water[1], side2: q.water[2], edge: "none" };
+    case "book0": case "book1": case "book2": case "book3": case "book4": {
+      const c = q.book[Number(kind.slice(4))];
+      return { top: c, side: c, side2: c, edge: "none" };
+    }
     default: return { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
   }
 }
@@ -315,7 +331,14 @@ function furniture3dParts(type, w, h, z, q) {
       add(a, b, w - a, h, 4, z * 0.4, "fabric");
       legs(0, 0, w, h, 4, 4, 2);
       const sw = (w - 2 * a - 3 * (seats - 1)) / seats;
-      for (let i = 0; i < seats; i++) add(a + i * (sw + 3), b + 1, a + i * (sw + 3) + sw, h - 3, z * 0.4, z * 0.56, "cushion");
+      for (let i = 0; i < seats; i++) {
+        const x0 = a + i * (sw + 3);
+        // Seat cushion with a loose back cushion leaning on the backrest.
+        add(x0, b + 9, x0 + sw, h - 3, z * 0.4, z * 0.56, "cushion");
+        add(x0 + 1, b, x0 + sw - 1, b + 9, z * 0.4, z * 0.94, "cushion");
+      }
+      // A throw pillow in the corner of the sofa.
+      if (seats > 1) add(a + 2, b + 10, a + 18, b + 15, z * 0.56, z * 0.86, "throw");
       return P;
     }
     case "sofa_corner": {
@@ -341,11 +364,15 @@ function furniture3dParts(type, w, h, z, q) {
       add(0, 0, w, h * 0.05, 0, z * 1.6, "wood");
       add(0, h * 0.05, w, h, 4, z * 0.45, "wood");
       legs(0, h * 0.05, w, h, 4, 5, 2);
-      add(3, h * 0.05, w - 3, h - 3, z * 0.45, z * 0.95, "soft");
+      add(3, h * 0.05, w - 3, h - 3, z * 0.45, z * 0.95, "linen");
       const gap = 6;
       const pw = (w - 12 - gap * (n - 1)) / n;
-      for (let i = 0; i < n; i++) add(6 + i * (pw + gap), h * 0.09, 6 + i * (pw + gap) + pw, h * 0.24, z * 0.95, z * 1.2, "cushion");
-      add(3, h * 0.3, w - 3, h - 3, z * 0.95, z * 1.08, "fabric");
+      for (let i = 0; i < n; i++) add(6 + i * (pw + gap), h * 0.08, 6 + i * (pw + gap) + pw, h * 0.22, z * 0.95, z * 1.22, "linen");
+      // Duvet with its folded-back top edge, and a throw across the foot end.
+      add(2, h * 0.27, w - 2, h * 0.33, z * 0.95, z * 1.16, "linen");
+      add(2, h * 0.33, w - 2, h * 0.7, z * 0.95, z * 1.1, "linen");
+      add(1, h * 0.7, w - 1, h * 0.86, z * 0.95, z * 1.14, "throw");
+      add(2, h * 0.86, w - 2, h - 2, z * 0.95, z * 1.1, "linen");
       return P;
     }
     case "dining_table": {
@@ -397,6 +424,71 @@ function furniture3dParts(type, w, h, z, q) {
       add(2, h - 1, w / 2 - 1, h, 4, z - 4, "soft");
       add(w / 2 + 1, h - 1, w - 2, h, 4, z - 4, "soft");
       return P;
+    case "nightstand":
+      add(0, 0, w, h, z - 3, z, "wood");
+      add(0, 0, w, h - 1, 14, z - 3, "wood");
+      add(3, h - 1, w - 3, h, 17, z - 6, "wood");
+      legs(0, 0, w, h, 14, 3, 2);
+      // A small lamp on top.
+      add(w / 2 - 2, h / 2 - 2, w / 2 + 2, h / 2 + 2, z, z + 18, "leg");
+      add(w / 2 - 9, h / 2 - 9, w / 2 + 9, h / 2 + 9, z + 16, z + 30, "linen");
+      return P;
+    case "bathtub": {
+      const r = 7;
+      add(0, 0, w, h, 0, z - 4, "white");
+      add(0, 0, w, r, z - 4, z, "white");
+      add(0, h - r, w, h, z - 4, z, "white");
+      add(0, r, r, h - r, z - 4, z, "white");
+      add(w - r, r, w, h - r, z - 4, z, "white");
+      add(r, r, w - r, h - r, z - 4, z - 3, "water");
+      return P;
+    }
+    case "sink":
+      add(2, 0, w - 2, h - 4, 0, z - 6, "wood");
+      add(4, h - 4, w - 4, h - 3, 6, z - 10, "wood");
+      add(0, 0, w, h, z - 6, z, "white");
+      add(w / 2 - 1.5, 2, w / 2 + 1.5, 8, z, z + 14, "leg");
+      return P;
+    case "bookshelf": {
+      const t = 3;
+      add(0, 0, w, 2, 0, z, "wood");
+      add(0, 0, t, h, 0, z, "wood");
+      add(w - t, 0, w, h, 0, z, "wood");
+      add(0, 0, w, h, z - t, z, "wood");
+      const rows = Math.max(2, Math.round(z / 38));
+      const sh = (z - t) / rows;
+      for (let i = 0; i < rows; i++) {
+        const z0 = i * sh;
+        add(t, 2, w - t, h, z0, z0 + t, "wood");
+        // Books of different heights and colours on each shelf.
+        let x = t + 1;
+        let k = i * 3;
+        while (x < w - t - 6) {
+          const bw = 3 + ((k * 7) % 5);
+          const bh = sh * (0.6 + ((k * 13) % 7) / 25);
+          if (k % 6 !== 5) add(x, 4, Math.min(x + bw, w - t - 1), h - 3, z0 + t, z0 + t + bh, `book${k % 5}`);
+          x += bw + 0.6;
+          k++;
+        }
+      }
+      return P;
+    }
+    case "crib": {
+      const p = 4;
+      for (const [x, y] of [[0, 0], [w - p, 0], [0, h - p], [w - p, h - p]]) add(x, y, x + p, y + p, 0, z, "wood");
+      add(p, p, w - p, h - p, 18, 30, "linen");
+      add(p, p, w - p, h - p, 14, 18, "wood");
+      // Rails top and bottom, and the bars between them.
+      for (const [y0, y1] of [[0, 2.5], [h - 2.5, h]]) {
+        add(p, y0, w - p, y1, z - 4, z, "wood");
+        for (let x = p + 4; x < w - p - 2; x += 8) add(x, y0, x + 2, y1, 30, z - 4, "wood");
+      }
+      for (const [x0, x1] of [[0, 2.5], [w - 2.5, w]]) {
+        add(x0, p, x1, h - p, z - 4, z, "wood");
+        for (let y = p + 4; y < h - p - 2; y += 8) add(x0, y, x1, y + 2, 30, z - 4, "wood");
+      }
+      return P;
+    }
     case "kitchen_counter":
       add(0, 0, w, h - 6, 0, 10, "plinth");
       add(0, 0, w, h - 2, 10, z - 4, "box");
@@ -407,27 +499,104 @@ function furniture3dParts(type, w, h, z, q) {
   }
 }
 
-/** SVG patterns for the floor materials, in plan units (1 unit ≈ 1 cm). */
+/**
+ * The material a room gets when it has none set (`floor_default`, default "auto"):
+ * bathrooms and utility rooms get tiles, every other room a warm plank floor.
+ * "none" keeps the plain floor colour; a material key forces that material.
+ */
+function roomFloor(r, def) {
+  if (r.floor === "none") return null;
+  if (FLOORS[r.floor]) return r.floor;
+  if (def === "none" || def === false) return null;
+  if (FLOORS[def]) return def;
+  const n = String(r.name || "").toLowerCase();
+  if (/(bad|bath|wc|toilet|dusch|shower|bryggers|vaske|laundry|utility)/.test(n)) return "tiles";
+  return "wood";
+}
+
+/** Small deterministic pseudo-random sequence, so the floors look the same on every render. */
+function seeded(seed) {
+  let x = seed >>> 0 || 1;
+  return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+/** SVG patterns for the floor materials, in plan units (1 unit ≈ 1.2 cm). */
 function floorPatterns(u, mode) {
   const n = mode === "night";
-  const line = n ? "rgba(255,255,255,0.16)" : "rgba(70,55,40,0.28)";
-  const fine = n ? "rgba(255,255,255,0.08)" : "rgba(70,55,40,0.14)";
   const pat = (id, w, h, body) => `<pattern id="fl-${u}-${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse">${body}</pattern>`;
-  const tint = (c, a) => `<rect width="100%" height="100%" fill="${c}" fill-opacity="${n ? a * 0.6 : a}"/>`;
-  const wood = n ? "#8a6a48" : "#c4935c";
+  const joint = n ? "rgba(0,0,0,0.38)" : "rgba(92,62,32,0.32)";
+  const grain = n ? "rgba(0,0,0,0.16)" : "rgba(110,72,36,0.13)";
+  const hi = n ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.16)";
+
+  /** Rows of boards with staggered joints, each board its own shade, with grain. */
+  const boards = (id, W, rowH, rows, minL, maxL, tones, seed) => {
+    const rnd = seeded(seed);
+    let body = "";
+    for (let r = 0; r < rows; r++) {
+      const y = r * rowH;
+      let x = -Math.round(rnd() * maxL);
+      while (x < W) {
+        const L = Math.round(minL + rnd() * (maxL - minL));
+        const x0 = Math.max(0, x);
+        const x1 = Math.min(W, x + L);
+        if (x1 > x0) {
+          const tone = tones[Math.floor(rnd() * tones.length)];
+          body += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" fill="${tone}"/>`;
+          // Grain: a few long, slightly wavy lines along the board.
+          for (let g = 0; g < 3; g++) {
+            const gy = y + rowH * (0.2 + 0.3 * g + rnd() * 0.12);
+            const gx0 = x0 + rnd() * 10;
+            const gx1 = x1 - rnd() * 10;
+            if (gx1 - gx0 > 12) {
+              const mid = (gx0 + gx1) / 2;
+              body += `<path d="M${gx0.toFixed(1)} ${gy.toFixed(1)} Q${mid.toFixed(1)} ${(gy + (rnd() - 0.5) * 3).toFixed(1)} ${gx1.toFixed(1)} ${gy.toFixed(1)}" stroke="${grain}" stroke-width="0.7" fill="none"/>`;
+            }
+          }
+          // A knot now and then.
+          if (rnd() < 0.18) body += `<ellipse cx="${(x0 + (x1 - x0) * rnd()).toFixed(1)}" cy="${(y + rowH / 2).toFixed(1)}" rx="3.2" ry="1.3" fill="${grain}"/>`;
+          if (x > 0 && x < W) body += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + rowH}" stroke="${joint}" stroke-width="1"/>`;
+        }
+        x += L;
+      }
+      body += `<line x1="0" y1="${y + 0.5}" x2="${W}" y2="${y + 0.5}" stroke="${hi}" stroke-width="1"/>`;
+      body += `<line x1="0" y1="${y + rowH}" x2="${W}" y2="${y + rowH}" stroke="${joint}" stroke-width="1"/>`;
+    }
+    return pat(id, W, rowH * rows, body);
+  };
+
+  /** Square tiles with grout and a faint variation per tile. */
+  const tiles = (id, S, tones, grout, seed, gw) => {
+    const rnd = seeded(seed);
+    let body = "";
+    const k = 4;
+    for (let i = 0; i < k; i++)
+      for (let j = 0; j < k; j++) body += `<rect x="${i * S}" y="${j * S}" width="${S}" height="${S}" fill="${tones[Math.floor(rnd() * tones.length)]}"/><path d="M${i * S + 2} ${j * S + 2} H${i * S + S - 4}" stroke="${hi}" stroke-width="1.4"/>`;
+    for (let i = 0; i <= k; i++) body += `<path d="M${i * S} 0 V${k * S} M0 ${i * S} H${k * S}" stroke="${grout}" stroke-width="${gw}"/>`;
+    return pat(id, S * k, S * k, body);
+  };
+
+  const oak = n ? ["#5f4a37", "#594533", "#65503c", "#553f2e", "#5c4735"] : ["#d6b086", "#cfa87c", "#dbb991", "#c9a175", "#d3ad82", "#ddbf98"];
+  const lam = n ? ["#6b604f", "#655a4a", "#706553"] : ["#e2cfae", "#dcc8a5", "#e6d5b6", "#d8c29e"];
+  const herringbone = () => {
+    // Blocks laid at 45°: draw the zigzag rows in a rotated pattern.
+    const rnd = seeded(7);
+    let body = "";
+    const bw = 14;
+    const bl = 56;
+    for (let r = 0; r < 4; r++)
+      for (let c = 0; c < 4; c++) {
+        const t = oak[Math.floor(rnd() * oak.length)];
+        body += `<rect x="${c * bl}" y="${r * bw}" width="${bl}" height="${bw}" fill="${t}" stroke="${joint}" stroke-width="0.8"/>`;
+      }
+    return `<pattern id="fl-${u}-herringbone" width="${bl * 4}" height="${bw * 4}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">${body}</pattern>`;
+  };
   return [
-    // Carpet: an even soft tone with a fine weave.
-    pat("carpet", 6, 6, `${tint(n ? "#7a8296" : "#aab2c4", 0.55)}<circle cx="1.5" cy="1.5" r="0.8" fill="${fine}"/><circle cx="4.5" cy="4.5" r="0.8" fill="${fine}"/>`),
-    // Tiles: 30 x 30 cm, light with grout lines.
-    pat("tiles", 30, 30, `${tint("#ffffff", 0.45)}<path d="M30 0 V30 M0 30 H30" stroke="${line}" stroke-width="1.4"/>`),
-    // Klinker: 60 x 60 cm, warm grey stone.
-    pat("klinker", 60, 60, `${tint(n ? "#7a6f66" : "#bfae9c", 0.5)}<path d="M60 0 V60 M0 60 H60" stroke="${line}" stroke-width="2"/>`),
-    // Plank floor: 20 cm wide boards, joints staggered row by row.
-    pat("wood", 180, 40, `${tint(wood, 0.45)}<path d="M0 20 H180 M0 40 H180 M120 0 V20 M50 20 V40 M170 20 V40" stroke="${line}" stroke-width="1.1"/><path d="M10 7 H90 M130 13 H170 M20 30 H45 M70 27 H150" stroke="${fine}" stroke-width="0.8"/>`),
-    // Herringbone: short blocks in zigzag rows.
-    pat("herringbone", 40, 12, `${tint(wood, 0.45)}<path d="M0 12 L20 0 L40 12" stroke="${line}" stroke-width="1.1" fill="none"/><path d="M10 6 L13.6 12 M30 6 L26.4 12 M0 0 L3.6 6 M40 0 L36.4 6" stroke="${line}" stroke-width="1"/>`),
-    // Laminate: long, light boards.
-    pat("laminate", 240, 20, `${tint(n ? "#9a8a72" : "#d8c29c", 0.45)}<path d="M0 20 H240 M160 0 V20" stroke="${line}" stroke-width="1"/>`),
+    pat("carpet", 6, 6, `<rect width="6" height="6" fill="${n ? "#4f4b47" : "#cdc6bc"}"/><circle cx="1.5" cy="1.5" r="0.9" fill="${n ? "rgba(255,255,255,0.05)" : "rgba(90,70,50,0.10)"}"/><circle cx="4.5" cy="4.5" r="0.9" fill="${n ? "rgba(255,255,255,0.05)" : "rgba(90,70,50,0.10)"}"/>`),
+    tiles("tiles", 26, n ? ["#4f5560", "#4b515b", "#535963"] : ["#eceef0", "#e8eaed", "#f0f1f3", "#e5e8eb"], n ? "#3a3f48" : "#c9ced5", 3, 1.6),
+    tiles("klinker", 50, n ? ["#5a524b", "#554d46", "#5e5650"] : ["#cdbfae", "#c7b8a6", "#d3c6b6"], n ? "#3f3934" : "#a99a88", 5, 2.2),
+    boards("wood", 360, 16, 6, 90, 210, oak, 11),
+    herringbone(),
+    boards("laminate", 400, 16, 4, 160, 260, lam, 13),
   ].join("");
 }
 
@@ -603,6 +772,47 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       }
       break;
     }
+    case "nightstand":
+      out.push(R(0, 0, w, h, q.wood, 3));
+      out.push(C(w / 2, h / 2, Math.min(w, h) * 0.3, q.linen));
+      break;
+    case "bathtub":
+      out.push(R(0, 0, w, h, q.linen, 10));
+      out.push(R(7, 7, w - 14, h - 14, q.water[0], 14, 'stroke-opacity="0.6"'));
+      out.push(C(w / 2, h - 18, 2.5, q.metal));
+      break;
+    case "sink":
+      if (part !== "top") out.push(R(0, 0, w, h, q.linen, 4));
+      out.push(`<ellipse cx="${w / 2}" cy="${h * 0.56}" rx="${w * 0.32}" ry="${h * 0.3}" fill="${q.soft}" stroke="${q.line}" stroke-width="1.2"/>`);
+      out.push(C(w / 2, h * 0.14, 2.5, q.metal));
+      break;
+    case "bookshelf": {
+      out.push(R(0, 0, w, h, q.wood, 2));
+      let x = 4;
+      let k = 0;
+      while (x < w - 8) {
+        const bw = 3 + ((k * 7) % 5);
+        if (k % 6 !== 5) out.push(`<rect x="${x}" y="4" width="${bw}" height="${h - 7}" fill="${q.book[k % 5]}"/>`);
+        x += bw + 0.6;
+        k++;
+      }
+      break;
+    }
+    case "crib":
+      out.push(R(0, 0, w, h, q.wood, 2));
+      out.push(R(4, 4, w - 8, h - 8, q.linen, 3));
+      out.push(R(8, h * 0.5, w - 16, h * 0.4, q.accent, 4));
+      break;
+    case "plant":
+      out.push(C(w / 2, h / 2, Math.min(w, h) * 0.32, q.pot));
+      for (const [dx, dy, r, c] of [[-0.18, -0.12, 0.3, q.leaf2], [0.2, -0.05, 0.28, q.leaf], [0, 0.2, 0.27, q.leaf], [-0.05, -0.02, 0.22, q.leaf3]])
+        out.push(`<circle cx="${w / 2 + dx * w}" cy="${h / 2 + dy * h}" r="${r * Math.min(w, h)}" fill="${c}" fill-opacity="0.95"/>`);
+      break;
+    case "rug":
+      out.push(`<rect width="${w}" height="${h}" rx="3" fill="${q.rug}"/>`);
+      out.push(`<rect x="6" y="6" width="${Math.max(0, w - 12)}" height="${Math.max(0, h - 12)}" rx="2" fill="none" stroke="${q.rugEdge}" stroke-width="3"/>`);
+      out.push(`<rect x="14" y="14" width="${Math.max(0, w - 28)}" height="${Math.max(0, h - 28)}" fill="none" stroke="${q.rugEdge}" stroke-width="1" stroke-dasharray="4 3"/>`);
+      break;
     default:
       out.push(R(0, 0, w, h, q.fur, 4));
   }
@@ -775,7 +985,12 @@ class Renderer {
     const out = [];
     for (const f0 of this.c.furniture) {
       const f = { ...f0 };
-      const [w, h] = furnitureSize(f);
+      const [w, h, fs] = furnitureSize(f);
+      // Rugs lie under the furniture: never moved, never in the way.
+      if (fs.flat) {
+        out.push(f);
+        continue;
+      }
       let dx = 0;
       let dy = 0;
       for (let it = 0; it < 16; it++) {
@@ -853,11 +1068,16 @@ class Renderer {
     const q = FURN_PALETTE[this.mode()];
     const u = this.uid;
     const glowStrength = c.glow_strength === undefined ? 1 : Number(c.glow_strength);
-    const out = { defs: [], floor: [], ao: [], shadows: [], glow: [], tvlight: [], pulses: [], labels: [], hits: [], furniture: [], furnitureFloor: [], openings: "", p, q };
+    const out = { defs: [], floor: [], ao: [], shadows: [], glow: [], tvlight: [], pulses: [], labels: [], hits: [], furniture: [], furnitureFloor: [], rugs: [], openings: "", p, q };
     const shade = c.shading !== false;
     const ww = c.wall_width || 24;
 
     out.defs.push(`
+      <linearGradient id="fs-${u}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity="${this.mode() === "night" ? 0 : 0.14}"/>
+        <stop offset="0.5" stop-color="#fff" stop-opacity="0"/>
+        <stop offset="1" stop-color="#000" stop-opacity="${this.mode() === "night" ? 0.12 : 0.06}"/>
+      </linearGradient>
       <linearGradient id="f-${u}" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="${p.floorA}"/><stop offset="1" stop-color="${p.floorB}"/>
       </linearGradient>
@@ -900,7 +1120,12 @@ class Renderer {
       out.defs.push(`<clipPath id="cp-${u}-${i}"><polygon points="${pts}"/></clipPath>`);
       // Walls are drawn separately (same geometry as in 3D), so floors get only a hairline.
       out.floor.push(`<polygon points="${pts}" fill="url(#f-${u})" stroke="${p.floorB}" stroke-width="1.5" stroke-linejoin="miter"/>`);
-      if (FLOORS[r.floor]) out.floor.push(`<polygon points="${pts}" fill="url(#fl-${u}-${r.floor})" pointer-events="none"/>`);
+      const mat = roomFloor(r, c.floor_default);
+      if (mat) {
+        out.floor.push(`<polygon points="${pts}" fill="url(#fl-${u}-${mat})" pointer-events="none"/>`);
+        // A soft sheen across the floor, as if from the windows.
+        out.floor.push(`<polygon points="${pts}" fill="url(#fs-${u})" pointer-events="none"/>`);
+      }
       // Ambient occlusion: the floor darkens softly towards the walls.
       if (shade) out.ao.push(`<g clip-path="url(#cp-${u}-${i})"><polygon points="${pts}" fill="none" stroke="#000" stroke-width="${(ww * 2.2).toFixed(1)}" stroke-linejoin="round" filter="url(#ao-${u})"/></g>`);
     });
@@ -922,7 +1147,11 @@ class Renderer {
         const L = Math.max(120, w * 1.4);
         out.tvlight.push(`<g transform="${t}"><polygon points="${w * 0.08},${h} ${w * 0.92},${h} ${w * 1.35},${h + L} ${-w * 0.35},${h + L}" fill="url(#tvl-${u})" filter="url(#cs-${u})"/></g>`);
       }
-      if (this.is3d) {
+      const fspec = FURNITURE[f.type] || {};
+      if (fspec.flat) {
+        // Rugs lie flat on the floor in both views, under everything else.
+        (this.is3d ? out.furnitureFloor : out.rugs).push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
+      } else if (this.is3d) {
         // Chairs are built as real 3D parts (furniture3dParts), nothing lies flat.
       } else {
         out.furniture.push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
@@ -935,19 +1164,31 @@ class Renderer {
       }
     });
 
+    const night = this.mode() === "night";
     this.glowSources().forEach((g, gi) => {
       const [r, gg, b] = g.rgb;
       const col = `rgb(${r},${gg},${b})`;
+      // The hot centre of the pool is paler, as a lit floor washes out towards white.
+      const mix = (k) => `rgb(${Math.round(r + (255 - r) * k)},${Math.round(gg + (255 - gg) * k)},${Math.round(b + (255 - b) * k)})`;
       const a = Math.min(0.95, 0.25 + 0.7 * g.level) * glowStrength;
       if (g.room) {
         const ri = c.rooms.indexOf(g.room);
         const bb = bbox(g.room.points);
-        const rad = Math.max(bb.w, bb.h) * 0.85;
-        out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${g.x}" cy="${g.y}" r="${rad}">
-          <stop offset="0" stop-color="${col}" stop-opacity="${a.toFixed(3)}"/>
-          <stop offset="0.55" stop-color="${col}" stop-opacity="${(a * 0.45).toFixed(3)}"/>
-          <stop offset="1" stop-color="${col}" stop-opacity="${(a * 0.12).toFixed(3)}"/></radialGradient>`);
-        out.glow.push(`<rect class="glow" clip-path="url(#cp-${u}-${ri})" x="${bb.minX - 20}" y="${bb.minY - 20}" width="${bb.w + 40}" height="${bb.h + 40}" fill="url(#g-${u}-${gi})" style="mix-blend-mode:${this.mode() === "night" ? "screen" : "normal"}"/>`);
+        const size = Math.max(bb.w, bb.h);
+        // A pool of light around the lamp that fades out, sized by brightness,
+        // plus a faint bounce that tints the rest of the room.
+        const rad = Math.min(size * 0.95, (c.glow_radius || 130) * (0.75 + 0.65 * g.level));
+        const k = night ? 1 : 0.8;
+        out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${g.x}" cy="${g.y}" r="${rad.toFixed(1)}">
+          <stop offset="0" stop-color="${mix(0.45)}" stop-opacity="${(a * k).toFixed(3)}"/>
+          <stop offset="0.18" stop-color="${mix(0.2)}" stop-opacity="${(a * 0.85 * k).toFixed(3)}"/>
+          <stop offset="0.45" stop-color="${col}" stop-opacity="${(a * 0.45 * k).toFixed(3)}"/>
+          <stop offset="0.75" stop-color="${col}" stop-opacity="${(a * 0.14 * k).toFixed(3)}"/>
+          <stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`);
+        const bounce = (night ? 0.16 : 0.07) * a;
+        out.glow.push(`<g class="glow" clip-path="url(#cp-${u}-${ri})" style="mix-blend-mode:${night ? "screen" : "normal"}">
+          <rect x="${bb.minX - 20}" y="${bb.minY - 20}" width="${bb.w + 40}" height="${bb.h + 40}" fill="${col}" fill-opacity="${bounce.toFixed(3)}"/>
+          <circle cx="${g.x}" cy="${g.y}" r="${rad.toFixed(1)}" fill="url(#g-${u}-${gi})"/></g>`);
       } else {
         const rad = c.outdoor_glow_radius || 70;
         out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${g.x}" cy="${g.y}" r="${rad}">
@@ -1045,6 +1286,7 @@ class Renderer {
     return `<svg class="plan" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
       <defs>${P.defs.join("")}</defs>
       <g filter="url(#sh-${u})">${P.floor.join("")}</g>
+      <g pointer-events="none">${P.rugs.join("")}</g>
       ${this.depthLayer(P)}
       <g pointer-events="none">${P.furniture.join("")}</g>
       <g>${P.glow.join("")}</g>
@@ -1628,6 +1870,42 @@ class Renderer {
     return `<polygon points="${quad}" clip-path="url(#cp-${this.uid}-${ri})" fill="#ffd46e" fill-opacity="${op.toFixed(2)}"/>`;
   }
 
+  /**
+   * A potted plant: a tapered pot, then clusters of leaves as soft round
+   * blobs at several heights, darker underneath and lit on top.
+   */
+  plant3d(f, w, h, z, q) {
+    const v = this.view3d();
+    const cx = f.x + w / 2;
+    const cy = f.y + h / 2;
+    const r = Math.min(w, h) / 2;
+    const pr = r * 0.62;
+    const pot = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      pot.push([cx + Math.cos(a) * pr, cy + Math.sin(a) * pr]);
+    }
+    let svg = this.prism(pot, 0, z * 0.32, partColors("pot", q), { noLight: true });
+    const rnd = seeded(Math.round(f.x * 31 + f.y * 17) || 3);
+    const blobs = [];
+    const N = 16;
+    for (let i = 0; i < N; i++) {
+      const k = i / (N - 1);
+      const a = rnd() * Math.PI * 2;
+      // Widest a little above the pot, narrowing to the top.
+      const d = rnd() * r * (0.85 - 0.5 * k);
+      const zz = z * (0.36 + 0.64 * k);
+      blobs.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, z: zz, rr: r * (0.62 - 0.3 * k) * (0.85 + rnd() * 0.3), c: [q.leaf2, q.leaf, q.leaf3][i % 3] });
+    }
+    blobs.sort((a2, b2) => a2.z - b2.z || v.depth(a2.x, a2.y) - v.depth(b2.x, b2.y));
+    for (const b2 of blobs) {
+      const [sx, sy] = v.proj(b2.x, b2.y, b2.z);
+      svg += `<ellipse cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" rx="${b2.rr.toFixed(1)}" ry="${(b2.rr * 0.8).toFixed(1)}" fill="${b2.c}"/>`;
+      svg += `<ellipse cx="${(sx - b2.rr * 0.2).toFixed(1)}" cy="${(sy - b2.rr * 0.25).toFixed(1)}" rx="${(b2.rr * 0.55).toFixed(1)}" ry="${(b2.rr * 0.35).toFixed(1)}" fill="#fff" fill-opacity="${this.mode() === "night" ? 0.04 : 0.14}"/>`;
+    }
+    return svg;
+  }
+
   svg3d() {
     const v = this.view3d();
     const P = this.parts();
@@ -1653,7 +1931,8 @@ class Renderer {
       if (!g.room) return null;
       const bb = bbox(g.room.points);
       const [r0, g0, b0] = g.rgb;
-      return { ...g, gi, col: `rgb(${r0},${g0},${b0})`, rad: Math.max(bb.w, bb.h) * 0.85, a: Math.min(0.95, 0.25 + 0.7 * g.level) * gs };
+      const pool = Math.min(Math.max(bb.w, bb.h) * 0.95, (c3.glow_radius || 130) * (0.75 + 0.65 * g.level));
+      return { ...g, gi, col: `rgb(${r0},${g0},${b0})`, rad: pool * 1.35, a: Math.min(0.95, 0.25 + 0.7 * g.level) * gs };
     }).filter(Boolean);
     // Shadows follow the real sun by day; otherwise light from the upper left of the screen.
     const sun = this.sunInfo();
@@ -1693,6 +1972,12 @@ class Renderer {
         this.pit3d(f, w, h, spec, q, pits, pitDefs, items);
         return;
       }
+      if (spec.flat) return;
+      if (spec.plant) {
+        cast.push(shadowOf(furnitureCorners(f, w, h), z * 0.8));
+        items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: this.plant3d(f, w, h, z, q) });
+        return;
+      }
       cast.push(shadowOf(furnitureCorners(f, w, h), z));
       contact.push(`<polygon points="${furnitureCorners(f, w, h).map((c) => c.join(",")).join(" ")}"/>`);
       if (spec.stairs) {
@@ -1713,7 +1998,7 @@ class Renderer {
       const parts = furniture3dParts(f.type, w, h, z, q);
       if (parts) {
         // The kitchen worktop keeps its sink and hob drawn on top.
-        const top = f.type === "kitchen_counter" ? `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>` : "";
+        const top = f.type === "kitchen_counter" || f.type === "sink" ? `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>` : "";
         items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: Math.max(z, ...parts.map((p) => p[5])), svg: this.partsSvg(f, w, h, parts, q) + top });
         return;
       }
@@ -3436,7 +3721,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       <label>Navn</label><input data-r="name" value="${esc(room.name || "")}">
       <label>Bevægelse</label><input data-r="motion" list="motion-ents" placeholder="binary_sensor.x, binary_sensor.y" value="${esc(room.motion.join(", "))}">
       <label>Tryk på rum</label><input data-r="entity" list="ents" placeholder="fx light.stue (valgfri)" value="${esc(room.entity || "")}">
-      <label>Gulv</label><select data-r="floor"><option value="">Standard</option>${Object.entries(FLOORS).map(([k, v]) => `<option value="${k}" ${room.floor === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <label>Gulv</label><select data-r="floor"><option value="">Automatisk</option><option value="none" ${room.floor === "none" ? "selected" : ""}>Intet (ensfarvet)</option>${Object.entries(FLOORS).map(([k, v]) => `<option value="${k}" ${room.floor === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <label>Vis navn</label><input data-r="show_name" type="checkbox" ${room.show_name === false ? "" : "checked"}>
       <div class="row">
         <button data-act="add-vertex">+ Hjørne</button>
