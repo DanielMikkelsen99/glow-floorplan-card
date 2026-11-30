@@ -2667,6 +2667,9 @@ class Renderer {
     const glassCol = { top: night ? "#6f8796" : "#cfe6f8", side: night ? "#3f5868" : "#9cc9ee", side2: night ? "#364d5c" : "#86b9e3", edge: "none" };
     const t = (this.c.wall_width || 24) * 0.55;
     const items = [];
+    // Hanging, ceiling and table lamps are above the furniture and walls around
+    // them: drawn after everything else, lowest first, so a bed never covers them.
+    const overhead = [];
     const cast = [];
     const contact = [];
     const pits = [];
@@ -2721,7 +2724,8 @@ class Renderer {
         const lp = this.lamp3d(f, w, h, spec, q);
         // Hanging and ceiling lamps cast no shadow of their own on the floor.
         if (spec.lamp === "floor") cast.push(shadowOf(this.circ(cx, cy, Math.min(w, h) * 0.3, 8), z * 0.6));
-        items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: lp.z, svg: lp.svg });
+        if (spec.lamp === "floor") items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: lp.z, svg: lp.svg });
+        else overhead.push({ d: v.depth(cx, cy), z: lp.z, svg: lp.svg });
         return;
       }
       if (spec.down) {
@@ -2820,6 +2824,7 @@ class Renderer {
         <g>${P.hits.join("")}</g>
       </g>
       <g pointer-events="none">${ordered.map((i) => i.svg).join("")}</g>
+      <g pointer-events="none">${overhead.sort((a, b) => a.z - b.z || a.d - b.d).map((i) => i.svg).join("")}</g>
       <g>${this.lampHits3d()}</g>
       <g pointer-events="none" style="paint-order:stroke" stroke="${night ? "rgba(20,24,34,.55)" : "rgba(255,255,255,.75)"}" stroke-width="5">${labels}</g>
     </svg>`;
