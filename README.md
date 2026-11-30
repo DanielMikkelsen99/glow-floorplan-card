@@ -295,6 +295,10 @@ floors:
 
 The card always opens on `default_floor` (pick it with **★ Standard** in the editor); add `remember_floor: true` to reopen the floor that was used last instead. With more than one floor the card shows floor buttons above the plan; a dot shows lights (yellow) or motion (blue) on another floor. In the editor, pick a floor, rename it, move it left/right, add or delete floors. A single plan without `floors` keeps working unchanged.
 
+### Build a floor from your vacuum map
+
+With [Glow Vacuum Map](https://github.com/DanielMikkelsen99/glow-vacuum-map) installed, an empty floor in the editor shows **Byg etagen fra støvsugerkort**: it builds the floor's rooms from the rooms on your robot vacuum's map, in real size (1 unit = 12 mm), so furniture fits. Where the map's room frames overlap, the smallest room gets the area and bigger rooms become L shapes, so nothing overlaps. Pick a turn (0/90/180/270°) and mirror to match your own drawing; the canvas grows when the home does not fit. As long as the floor holds only the built rooms, **Byg igen** rebuilds it with another turn. The rooms keep the vacuum's names (and a `vacuum_room` id), so the robot's live position finds them straight away; adjust the walls under **Rum** afterwards.
+
 ### Same plan on several dashboards
 
 ```yaml

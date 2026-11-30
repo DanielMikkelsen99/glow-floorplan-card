@@ -147,6 +147,10 @@ Om natten er farverne mørke og varme i stedet for blågrå, så et rum med tæn
 
 Vælg møblet *Fjernsyn*. Under **Enhed** vælges det, der viser om fjernsynet er i brug, fx en strømsensor (`sensor.fjernsyn_power_2`). Under **Standby under** skrives grænsen i watt (standard 5 W). Over grænsen sender fjernsynet en blød hvid lyskegle ud over gulvet, og i 3D lyser skærmen. En mediaafspiller eller et stik virker også – så lyser det, når det er tændt.
 
+### Byg en etage fra støvsugerkortet
+
+Har du **Glow Vacuum Map**, viser en tom etage i editoren **Byg etagen fra støvsugerkort**. Rummene bygges i rigtig størrelse ud fra støvsugerens rum (1 enhed = 12 mm), så møblerne passer. Hvor rummenes rammer overlapper, får det mindste rum pladsen, og større rum bliver L-formede. Vælg drejning og evt. spejlvending, så det vender som din tegning; lærredet vokser, hvis huset ikke kan være der. Så længe etagen kun har de byggede rum, kan du trykke **Byg igen** med en anden drejning. Rummene beholder støvsugerens navne, så robotten straks findes på kortet. Ret væggene til under **Rum** bagefter.
+
 ### Møbler i 3D og placering
 
 I 3D er møblerne bygget af rigtige dele: sofaer med ryglæn, armlæn, puder og ben, senge med gavl, madras og puder, borde på ben, spisebord med stole, skrivebord med skærm og kontorstol, kommode og skab med fronter. Stof og træ har en let tekstur.
