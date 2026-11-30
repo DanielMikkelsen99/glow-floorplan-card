@@ -201,9 +201,49 @@ furniture:
     threshold: 5
 ```
 
+The TV light flickers a little while the TV is on, and a warm tint comes and goes, as if something is playing (off with the system setting *reduce motion*).
+
+#### Lamps and LED strips
+
+Lamps can be placed as furniture instead of as icons. Give one a `light` and it is drawn as the real fixture, and the light comes from it: out of the bottom of a ceiling lamp, out of the top and bottom of a floor or table lamp. Tap it on the dashboard to switch it on or off; hold for details (`tap_action` / `hold_action` work as on devices). A room tap switches its lamps too.
+
+| Type | Lamp | Light |
+|------|------|-------|
+| `ceiling_flush` | Ceiling lamp, flat against the ceiling | wide and soft, downwards |
+| `spot` | Recessed spot | narrow pool with a crisp edge |
+| `spot_rail` | Track with spots (one spot per ~30 units of width) | a narrow pool per spot |
+| `pendant_dome` | Dome pendant | downwards |
+| `pendant_globe` | Opal globe pendant | all around |
+| `pendant_cluster` | Cluster of small pendants (one per ~30 units) | downwards from each |
+| `floor_lamp` | Floor lamp | up and down |
+| `table_lamp` | Table lamp; stands on the furniture under it | up and down onto the table top |
+
+A `nightstand` with a `light` lights its own small lamp. Pendants hang at `hang` (bottom above the floor, default 140 ≈ 1.7 m); ceiling lamps sit at `ceiling_height` (default 190). The turnable 3D view cuts its walls low, so lamps there hang just above the wall tops (`ceiling_height_3d`, default wall height + 35).
+
+Any other piece with a `light` gets an **LED strip at its foot**: a bright line along the bottom edge and a soft wash of its colour on the floor. Pieces that stand against a wall (kitchen counters, dressers, cabinets, TV benches …) light only their front; others (kitchen island, beds, sofas …) light all round. Choose yourself with `light_sides: front`, `all`, `back` or a list such as `front,left,right`.
+
+```yaml
+furniture:
+  - type: pendant_cluster
+    x: 398
+    y: 413
+    light: light.spisebord
+  - type: spot_rail
+    x: 300
+    y: 960
+    w: 160
+    light: light.kokken_spots
+  - type: kitchen_island
+    x: 300
+    y: 990
+    light: light.led_koekkenoe
+```
+
+In the editor the furniture list is grouped (**Lamper & lys** first, then furniture by room) and has a search field; Enter adds the first match.
+
 For `stairs_down` the top step is at the back of the piece (y = 0 before rotation), and the arrow points down the stairs. Optional keys: `depth` (how far the stairwell goes down in 3D, default 110) and `railing: false` to leave out the glass railing.
 
-Furniture is static: it is drawn like an architect's plan in 2D and as blocks in 3D.
+Furniture is drawn like an architect's plan in 2D and built from parts in 3D; only TVs, lamps and LED strips react to their entities.
 
 ### Furniture in 3D
 

@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -419,12 +419,89 @@ const FURNITURE = {
   bar_stool: { name: "Barstol", w: 32, h: 32, z: 62 },
   fridge: { name: "Køleskab (højt)", w: 50, h: 52, z: 150 },
   tv_bench: { name: "TV-bord", w: 150, h: 35, z: 40 },
-  floor_lamp: { name: "Standerlampe", w: 36, h: 36, z: 135 },
+  floor_lamp: { name: "Standerlampe", w: 36, h: 36, z: 135, lamp: "floor", beam: "updown" },
   side_table: { name: "Sidebord", w: 40, h: 40, z: 45 },
   bench: { name: "Bænk", w: 110, h: 32, z: 38 },
   desk_simple: { name: "Skrivebord (uden stol)", w: 120, h: 60, z: 60 },
   office_chair: { name: "Kontorstol", w: 50, h: 50, z: 82 },
+  // Lamps: drawn as fixtures, lit from their own light entity (`light:`).
+  // lamp = where it sits (ceiling, hang, floor, table); beam = how the light leaves it.
+  ceiling_flush: { name: "Loftlampe – plafond", w: 40, h: 40, z: 0, lamp: "ceiling", beam: "wide" },
+  spot: { name: "Spot (indbygget)", w: 14, h: 14, z: 0, lamp: "ceiling", beam: "narrow" },
+  spot_rail: { name: "Spotskinne", w: 120, h: 10, z: 0, lamp: "ceiling", beam: "narrow" },
+  pendant_dome: { name: "Pendel – kuppel", w: 42, h: 42, z: 0, lamp: "hang", beam: "down" },
+  pendant_globe: { name: "Pendel – kugle", w: 34, h: 34, z: 0, lamp: "hang", beam: "all" },
+  pendant_cluster: { name: "Pendel – klynge", w: 90, h: 36, z: 0, lamp: "hang", beam: "down" },
+  table_lamp: { name: "Bordlampe", w: 26, h: 26, z: 32, lamp: "table", beam: "updown" },
 };
+
+/** Groups for the furniture list in the editor (lamps first, then furniture by room). */
+const FURNITURE_GROUPS = [
+  ["Lamper & lys", ["ceiling_flush", "spot", "spot_rail", "pendant_dome", "pendant_globe", "pendant_cluster", "floor_lamp", "table_lamp"]],
+  ["Stue", ["sofa_2", "sofa_3", "sofa_corner", "armchair", "coffee_table", "side_table", "tv", "tv_bench", "bookshelf", "rug", "plant"]],
+  ["Soveværelse", ["single_bed", "double_bed", "crib", "nightstand", "dresser", "cabinet"]],
+  ["Køkken & spisestue", ["kitchen_counter", "counter", "kitchen_island", "fridge", "bar_stool", "dining_table", "bench"]],
+  ["Bad & bryggers", ["toilet", "shower", "shower_cabin", "bathtub", "sink", "washbasin", "washing_machine", "dryer"]],
+  ["Kontor & andet", ["desk", "desk_simple", "office_chair", "stairs", "stairs_down"]],
+];
+
+/** Pieces that usually stand against a wall: their LED strip lights only the front. */
+const LED_FRONT = ["kitchen_counter", "counter", "sink", "washbasin", "dresser", "cabinet", "tv_bench", "bookshelf", "fridge", "desk", "desk_simple", "washing_machine", "dryer", "tv", "bench"];
+
+/** True for a piece drawn as a lamp (a lamp type, or a nightstand whose lamp has a light). */
+function isLampPiece(f) {
+  const spec = FURNITURE[f.type] || {};
+  return !!spec.lamp || (f.type === "nightstand" && !!f.light);
+}
+
+/** How a lamp's light leaves it, as radius factor of the floor pool. */
+const BEAM_RADIUS = { wide: 1.15, narrow: 0.5, down: 0.85, all: 1.05, updown: 0.8 };
+
+/**
+ * The light-giving heads of a lamp in local coordinates:
+ * { lx, ly, z0 (bottom), z1 (top), r, beam }. `ceil` is the ceiling height,
+ * `base` the top of the furniture a table lamp stands on.
+ */
+function lampHeads(f, w, h, ceil, base = 0) {
+  const spec = FURNITURE[f.type] || {};
+  const beam = spec.beam || "updown";
+  // Pendants never hang above the ceiling (the 3D view uses a lower one, see Renderer.ceil).
+  const hang = Math.min(Number(f.hang) > 0 ? Number(f.hang) : 140, ceil - 12);
+  const m = Math.min(w, h);
+  switch (f.type) {
+    case "ceiling_flush":
+      return [{ lx: w / 2, ly: h / 2, z0: ceil - 6, z1: ceil, r: m / 2, beam }];
+    case "spot":
+      return [{ lx: w / 2, ly: h / 2, z0: ceil - 2, z1: ceil, r: m / 2, beam }];
+    case "spot_rail": {
+      const n = Math.max(2, Math.round(w / 32));
+      return Array.from({ length: n }, (_, i) => ({ lx: (w * (i + 0.5)) / n, ly: h / 2, z0: ceil - 14, z1: ceil - 6, r: Math.min(6, h * 0.6), beam }));
+    }
+    case "pendant_dome":
+      return [{ lx: w / 2, ly: h / 2, z0: hang, z1: hang + m * 0.32, r: m / 2, beam }];
+    case "pendant_globe":
+      return [{ lx: w / 2, ly: h / 2, z0: hang - m / 2, z1: hang + m / 2, r: m / 2, beam }];
+    case "pendant_cluster": {
+      const n = Math.max(2, Math.round(w / 30));
+      const r = Math.min(10, h * 0.32, w / n / 2.2);
+      const dz = [0, 16, -10, 8, -4];
+      return Array.from({ length: n }, (_, i) => ({ lx: (w * (i + 0.5)) / n, ly: h / 2 + (i % 2 ? -h * 0.12 : h * 0.12), z0: hang + dz[i % 5], z1: hang + dz[i % 5] + r * 0.9, r, beam }));
+    }
+    case "floor_lamp":
+      return [{ lx: w / 2, ly: h / 2, z0: (spec.z || 135) - 30, z1: spec.z || 135, r: m * 0.42, beam }];
+    case "table_lamp":
+      return [{ lx: w / 2, ly: h / 2, z0: base + 16, z1: base + 32, r: m * 0.42, beam }];
+    case "nightstand":
+      return [{ lx: w / 2, ly: h / 2, z0: (spec.z || 48) + 16, z1: (spec.z || 48) + 30, r: 9, beam: "updown" }];
+    default:
+      return [];
+  }
+}
+
+/** A colour mixed towards white by k (0..1), as an rgb() string. */
+function paler([r, g, b], k) {
+  return `rgb(${Math.round(r + (255 - r) * k)},${Math.round(g + (255 - g) * k)},${Math.round(b + (255 - b) * k)})`;
+}
 
 /**
  * Floor materials a room can have. Each is a pattern laid over the floor colour,
@@ -461,6 +538,7 @@ function partColors(kind, q) {
     case "glass": return { top: q.glass[0], side: q.glass[1], side2: q.glass[2], edge: q.glass[3], glass: true };
     case "steel": return { top: q.metal, side: q.metal, side2: q.leg, edge: "none" };
     case "water": return { top: q.water[0], side: q.water[1], side2: q.water[2], edge: "none" };
+    case "lit": return q.lit ? { top: q.lit.top, side: q.lit.side, side2: q.lit.side2, edge: "none" } : { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
     case "book0": case "book1": case "book2": case "book3": case "book4": {
       const c = q.book[Number(kind.slice(4))];
       return { top: c, side: c, side2: c, edge: "none" };
@@ -1273,7 +1351,13 @@ const STYLES = `
   .floorbar .dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; }
   .floorbar .dot.lit { background: #ffc107; box-shadow: 0 0 6px #ffc107; }
   .floorbar .dot.motion { background: #7fd3ff; box-shadow: 0 0 6px #7fd3ff; animation: gfp-pulse 1.6s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) { .pulse, .ring { animation: none; opacity: .6; } }
+  .tvflick { animation: gfp-tvflick 5.3s steps(1, end) infinite; }
+  .tvscreen { animation: gfp-tvscreen 5.3s steps(1, end) infinite; }
+  .tvtint { opacity: 0; animation: gfp-tvtint 8.7s ease-in-out infinite; }
+  @keyframes gfp-tvflick { 0% { opacity: 1 } 7% { opacity: .8 } 11% { opacity: .96 } 23% { opacity: .87 } 31% { opacity: 1 } 38% { opacity: .74 } 41% { opacity: .93 } 55% { opacity: .84 } 62% { opacity: 1 } 71% { opacity: .9 } 79% { opacity: .78 } 84% { opacity: .97 } 93% { opacity: .86 } }
+  @keyframes gfp-tvscreen { 0% { filter: none } 7% { filter: brightness(.86) } 11% { filter: none } 23% { filter: brightness(.9) saturate(1.2) } 31% { filter: none } 38% { filter: brightness(.8) } 41% { filter: brightness(.95) } 55% { filter: brightness(.88) hue-rotate(-12deg) } 62% { filter: none } 79% { filter: brightness(.84) } 84% { filter: none } }
+  @keyframes gfp-tvtint { 0%, 100% { opacity: 0 } 18% { opacity: .55 } 33% { opacity: .1 } 52% { opacity: .75 } 68% { opacity: .2 } 84% { opacity: .45 } }
+  @media (prefers-reduced-motion: reduce) { .pulse, .ring, .tvflick, .tvscreen, .tvtint { animation: none; opacity: .6; } .tvflick, .tvscreen { opacity: 1; } .tvtint { opacity: 0; } }
 `;
 
 /**
@@ -1338,7 +1422,7 @@ class Renderer {
       const f = { ...f0 };
       const [w, h, fs] = furnitureSize(f);
       // Rugs lie under the furniture: never moved, never in the way.
-      if (fs.flat) {
+      if (fs.flat || (fs.lamp && fs.lamp !== "floor")) {
         out.push(f);
         continue;
       }
@@ -1436,6 +1520,59 @@ class Renderer {
     return this.c.rooms.find((r) => r.points.length > 2 && pointInPolygon(x, y, r.points));
   }
 
+  /**
+   * Ceiling height for lamps (plan units, ≈ 1.2 cm): `ceiling_height`, default 190 (≈ 2.3 m).
+   * The turnable 3D view cuts its walls low, so lamps there hang just above the
+   * wall tops (`ceiling_height_3d`, default wall height + 35) and stay over their own room.
+   */
+  ceil() {
+    if (this.is3d && !this.opts.persp) {
+      const wallH = (this.c.view_3d || {}).wall_height ?? 70;
+      return Number(this.c.ceiling_height_3d) > 0 ? Number(this.c.ceiling_height_3d) : wallH + 35;
+    }
+    return Number(this.c.ceiling_height) > 0 ? Number(this.c.ceiling_height) : 190;
+  }
+
+  /** Top of the furniture a table lamp stands on (0 on the floor). */
+  lampBase(f) {
+    if (f.type !== "table_lamp") return 0;
+    const [w, h] = furnitureSize(f);
+    const [cx, cy] = furnitureLocalToWorld(f, w, h, w / 2, h / 2);
+    let top = 0;
+    for (const o of this.c.furniture) {
+      if (o === f) continue;
+      const [ow, oh, os] = furnitureSize(o);
+      if (os.flat || os.lamp || os.down || !(os.z > 0)) continue;
+      if (pointInPolygon(cx, cy, furnitureCorners(o, ow, oh))) top = Math.max(top, os.z);
+    }
+    return top;
+  }
+
+  /** A lamp's heads in plan coordinates: { x, y, z0, z1, r, beam }. */
+  lampHeadsWorld(f) {
+    const [w, h] = furnitureSize(f);
+    return lampHeads(f, w, h, this.ceil(), this.lampBase(f)).map((hd) => {
+      const [x, y] = furnitureLocalToWorld(f, w, h, hd.lx, hd.ly);
+      return { ...hd, x, y };
+    });
+  }
+
+  /** The light of a piece (lamp or LED strip): { on, rgb, level } or null without one. */
+  pieceLight(f) {
+    if (!f.light) return null;
+    const s = this.st(f.light);
+    const on = isOn(s);
+    return { on, rgb: on ? lightColor(s) : null, level: on ? brightnessOf(s) : 0, s };
+  }
+
+  /** Which local edges of a piece its LED strip lights: [[x1, y1, x2, y2], …]. */
+  ledEdges(f, w, h) {
+    const sides = f.light_sides || (LED_FRONT.includes(f.type) ? "front" : "all");
+    const E = { back: [0, 0, w, 0], right: [w, 0, w, h], front: [w, h, 0, h], left: [0, h, 0, 0] };
+    if (sides === "all") return Object.values(E);
+    return String(sides).split(/[ ,]+/).map((k) => E[k]).filter(Boolean);
+  }
+
   /** Every light source that should glow: placed lights (and devices with glow: true). */
   glowSources() {
     const out = [];
@@ -1446,6 +1583,19 @@ class Renderer {
       const s = this.st(d.entity);
       if (!isOn(s)) continue;
       out.push({ x: d.x, y: d.y, rgb: lightColor(s, d.glow_color), level: brightnessOf(s), room: this.roomOf(d.x, d.y), z: lampHeight(d) });
+    }
+    // Lamps placed as furniture glow from each of their heads.
+    for (const f of this.c.furniture) {
+      if (!isLampPiece(f)) continue;
+      const L = this.pieceLight(f);
+      if (!L || !L.on) continue;
+      const heads = this.lampHeadsWorld(f);
+      heads.forEach((hd) => {
+        out.push({
+          x: hd.x, y: hd.y, rgb: L.rgb, level: L.level * (heads.length > 1 ? 0.8 : 1), room: this.roomOf(hd.x, hd.y),
+          z: Math.max(40, hd.z0), radK: (BEAM_RADIUS[hd.beam] || 1) * (heads.length > 2 ? 0.85 : 1), hard: hd.beam === "narrow",
+        });
+      });
     }
     // Room-level lights without a placed icon glow from the room centre.
     for (const r of this.c.rooms) {
@@ -1466,7 +1616,7 @@ class Renderer {
     const q = FURN_PALETTE[this.mode()];
     const u = this.uid;
     const glowStrength = c.glow_strength === undefined ? 1 : Number(c.glow_strength);
-    const out = { defs: [], floor: [], ao: [], shadows: [], glow: [], tvlight: [], pulses: [], labels: [], hits: [], furniture: [], furnitureFloor: [], rugs: [], openings: "", p, q };
+    const out = { defs: [], floor: [], ao: [], shadows: [], glow: [], tvlight: [], lamps: [], lampHits: [], pulses: [], labels: [], hits: [], furniture: [], furnitureFloor: [], rugs: [], openings: "", p, q };
     const shade = c.shading !== false;
     const ww = c.wall_width || 24;
 
@@ -1489,6 +1639,7 @@ class Renderer {
       <filter id="cs-${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
       <filter id="ct-${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
       <filter id="ls-${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.5"/></filter>
+      <filter id="lb-${u}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
       <linearGradient id="sd-${u}" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#fff" stop-opacity="${this.mode() === "night" ? 0.06 : 0.25}"/>
         <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
@@ -1510,6 +1661,11 @@ class Renderer {
         <stop offset="0" stop-color="${tvNight ? "#fff" : "#6f9cff"}" stop-opacity="${tvNight ? 0.6 : 0.55}"/>
         <stop offset="0.45" stop-color="${tvNight ? "#eef4ff" : "#8fb3ff"}" stop-opacity="${tvNight ? 0.25 : 0.22}"/>
         <stop offset="1" stop-color="${tvNight ? "#eef4ff" : "#8fb3ff"}" stop-opacity="0"/>
+      </linearGradient>`);
+    out.defs.push(`<linearGradient id="tvw-${u}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffb070" stop-opacity="${tvNight ? 0.45 : 0.35}"/>
+        <stop offset="0.5" stop-color="#ff9fd0" stop-opacity="${tvNight ? 0.15 : 0.1}"/>
+        <stop offset="1" stop-color="#ff9fd0" stop-opacity="0"/>
       </linearGradient>`);
     out.defs.push(`<clipPath id="cpall-${u}">${c.rooms.filter((r) => r.points.length >= 3).map((r) => `<polygon points="${r.points.map((v) => v.join(",")).join(" ")}"/>`).join("")}</clipPath>`);
 
@@ -1542,11 +1698,23 @@ class Renderer {
       const [w, h] = furnitureSize(f);
       const t = furnitureTransform(f, w, h);
       if (f.type === "tv" && this.tvOn(f)) {
-        // A soft white cone of light on the floor in front of the screen.
+        // A soft white cone of light on the floor in front of the screen. It flickers
+        // a little, and a warm tint comes and goes, as if something is playing.
         const L = Math.max(120, w * 1.4);
-        out.tvlight.push(`<g transform="${t}"><polygon points="${w * 0.08},${h} ${w * 0.92},${h} ${w * 1.35},${h + L} ${-w * 0.35},${h + L}" fill="url(#tvl-${u})" filter="url(#cs-${u})"/></g>`);
+        const cone = `${w * 0.08},${h} ${w * 0.92},${h} ${w * 1.35},${h + L} ${-w * 0.35},${h + L}`;
+        out.tvlight.push(`<g transform="${t}"><g class="tvflick"><polygon points="${cone}" fill="url(#tvl-${u})" filter="url(#cs-${u})"/></g>`
+          + `<g class="tvtint"><polygon points="${cone}" fill="url(#tvw-${u})" filter="url(#cs-${u})"/></g></g>`);
       }
       const fspec = FURNITURE[f.type] || {};
+      const L = this.pieceLight(f);
+      if (L && !isLampPiece(f) && L.on && !fspec.flat) out.glow.push(this.ledGlow(f, w, h, L));
+      if (!this.edit && f.light && (isLampPiece(f) || !fspec.flat) && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
+      if (fspec.lamp) {
+        // Lamps are drawn as fixtures above the glow; in 3D they are built in svg3d.
+        if (!this.is3d) out.lamps.push(`<g transform="${t}">${this.lamp2d(f, w, h, q, L)}</g>`);
+        return;
+      }
+      if (f.type === "nightstand" && L && L.on && !this.is3d) out.lamps.push(`<g transform="${t}">${this.lamp2d(f, w, h, q, L)}</g>`);
       if (fspec.flat) {
         // Rugs lie flat on the floor in both views, under everything else.
         (this.is3d ? out.furnitureFloor : out.rugs).push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
@@ -1568,7 +1736,7 @@ class Renderer {
     const blockers = c.furniture
       .map((f) => {
         const [w, h, spec] = furnitureSize(f);
-        if (spec.flat || spec.down || spec.tv || !(spec.z > 8)) return null;
+        if (spec.flat || spec.down || spec.tv || spec.lamp || !(spec.z > 8)) return null;
         const corners = furnitureCorners(f, w, h);
         const cxf = corners.reduce((a2, p2) => a2 + p2[0], 0) / 4;
         const cyf = corners.reduce((a2, p2) => a2 + p2[1], 0) / 4;
@@ -1591,14 +1759,14 @@ class Renderer {
       if (g.room) {
         const ri = c.rooms.indexOf(g.room);
         // A glow around the lamp itself, sized by brightness; the rest of the room stays dark.
-        const rad = (c.glow_radius || 95) * (0.6 + 0.6 * g.level);
+        const rad = (c.glow_radius || 95) * (0.6 + 0.6 * g.level) * (g.radK || 1);
         const k = night ? 1.3 : 0.75;
+        // Spots: a small pool with a crisp edge; other lamps fade out softly.
+        const stops = g.hard
+          ? [[0, mix(0.6), 1.2], [0.5, mix(0.3), 1], [0.78, col, 0.55], [0.92, col, 0.12], [1, col, 0]]
+          : [[0, mix(0.55), 1.1], [0.15, mix(0.25), 0.9], [0.4, col, 0.5], [0.7, col, 0.16], [1, col, 0]];
         out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${g.x}" cy="${g.y}" r="${rad.toFixed(1)}">
-          <stop offset="0" stop-color="${mix(0.55)}" stop-opacity="${Math.min(1, a * 1.1 * k).toFixed(3)}"/>
-          <stop offset="0.15" stop-color="${mix(0.25)}" stop-opacity="${(a * 0.9 * k).toFixed(3)}"/>
-          <stop offset="0.4" stop-color="${col}" stop-opacity="${(a * 0.5 * k).toFixed(3)}"/>
-          <stop offset="0.7" stop-color="${col}" stop-opacity="${(a * 0.16 * k).toFixed(3)}"/>
-          <stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`);
+          ${stops.map(([o, sc, m]) => `<stop offset="${o}" stop-color="${sc}" stop-opacity="${Math.min(1, a * m * k).toFixed(3)}"/>`).join("")}</radialGradient>`);
         // Shadows: furniture in the glow blocks the light behind it, longer the
         // taller it is compared with the lamp. The piece itself stays lit.
         const H = g.z || 200;
@@ -1737,6 +1905,7 @@ class Renderer {
       <g pointer-events="none">${P.furniture.join("")}</g>
       <g>${P.glow.join("")}</g>
       <g pointer-events="none">${P.tvlight.join("")}</g>
+      <g pointer-events="none">${P.lamps.join("")}</g>
       <g>${roomPulses.join("")}</g>
       <g filter="url(#shw-${u})">${this.walls2d(P.p)}</g>
       ${P.openings}
@@ -1744,6 +1913,7 @@ class Renderer {
       <g>${otherPulses.join("")}</g>
       <g pointer-events="none">${P.labels.map((l) => this.labelSvg(l.x, l.y, l.text, P.p)).join("")}</g>
       <g>${P.hits.join("")}</g>
+      <g>${P.lampHits.join("")}</g>
     </svg>`;
   }
 
@@ -2510,7 +2680,7 @@ class Renderer {
       if (!g.room) return null;
       const bb = bbox(g.room.points);
       const [r0, g0, b0] = g.rgb;
-      const pool = (c3.glow_radius || 95) * (0.6 + 0.6 * g.level);
+      const pool = (c3.glow_radius || 95) * (0.6 + 0.6 * g.level) * (g.radK || 1);
       return { ...g, gi, col: `rgb(${r0},${g0},${b0})`, rad: pool * 1.2, a: Math.min(0.95, 0.3 + 0.65 * g.level) * gs };
     }).filter(Boolean);
     // Shadows follow the real sun by day; otherwise light from the upper left of the screen.
@@ -2543,10 +2713,17 @@ class Renderer {
 
     const q = P.q;
     const furnCol = { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
-    this.c.furniture.forEach((f) => {
+    const drawOne = (f) => {
       const [w, h, spec] = furnitureSize(f);
       const z = spec.z;
       const [cx, cy] = [f.x + w / 2, f.y + h / 2];
+      if (spec.lamp) {
+        const lp = this.lamp3d(f, w, h, spec, q);
+        // Hanging and ceiling lamps cast no shadow of their own on the floor.
+        if (spec.lamp === "floor") cast.push(shadowOf(this.circ(cx, cy, Math.min(w, h) * 0.3, 8), z * 0.6));
+        items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: lp.z, svg: lp.svg });
+        return;
+      }
       if (spec.down) {
         this.pit3d(f, w, h, spec, q, pits, pitDefs, items);
         return;
@@ -2578,7 +2755,14 @@ class Renderer {
       if (parts) {
         // The kitchen worktop keeps its sink and hob drawn on top.
         const top = f.type === "kitchen_counter" || f.type === "sink" ? `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>` : "";
-        items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: Math.max(z, ...parts.map((p) => p[5])), svg: this.partsSvg(f, w, h, parts, q) + top });
+        // A nightstand's lamp with a light: the shade glows in the light's colour.
+        let qp = q;
+        const NL = f.type === "nightstand" && this.pieceLight(f);
+        if (NL && NL.on) {
+          parts.forEach((p2) => p2[6] === "linen" && (p2[6] = "lit"));
+          qp = { ...q, lit: this.shadeColors(NL, q) };
+        }
+        items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: Math.max(z, ...parts.map((p) => p[5])), svg: this.partsSvg(f, w, h, parts, qp) + top });
         return;
       }
       let corners = furnitureCorners(f, w, h);
@@ -2592,12 +2776,20 @@ class Renderer {
         // read as just another white piece of furniture.
         const lit = this.mode() === "night" ? ["#dfe9ff", "#c9d8f5"] : ["#7fa9ff", "#6a95f0"];
         const scr = on ? { top: q.screen, side: lit[0], side2: lit[1], edge: q.screenEdge } : { top: q.screen, side: q.screen, side2: q.screen, edge: q.screenEdge };
-        items.push({ d: v.depth(cx, cy), foot: corners, z, svg: this.prism(corners, 0, z, scr) });
+        const scrSvg = this.prism(corners, 0, z, scr);
+        items.push({ d: v.depth(cx, cy), foot: corners, z, svg: on ? `<g class="tvscreen">${scrSvg}</g>` : scrSvg });
         return;
       }
       const body = this.prism(corners, 0, z, furnCol, { noTop: true });
       const top = `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>` + this.topLight(furnitureCorners(f, w, h), z);
       items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: body + top });
+    };
+    this.c.furniture.forEach((f) => {
+      const n0 = items.length;
+      drawOne(f);
+      // Light from the piece itself (nightstand lamp, LED strip) goes with its 3D body.
+      const fx = this.furnFx3d(f);
+      if (fx && items.length > n0) items[items.length - 1].svg += fx;
     });
 
     const ordered = this.paintOrder(items);
@@ -2628,6 +2820,7 @@ class Renderer {
         <g>${P.hits.join("")}</g>
       </g>
       <g pointer-events="none">${ordered.map((i) => i.svg).join("")}</g>
+      <g>${this.lampHits3d()}</g>
       <g pointer-events="none" style="paint-order:stroke" stroke="${night ? "rgba(20,24,34,.55)" : "rgba(255,255,255,.75)"}" stroke-width="5">${labels}</g>
     </svg>`;
   }
@@ -2787,6 +2980,289 @@ class Renderer {
       .join("");
   }
 
+  /* ---------- Lamps and LED strips placed as furniture ---------- */
+
+  /** Colours of a lamp shade lit from inside (or plain linen when off). */
+  shadeColors(L, q) {
+    return L && L.on
+      ? { top: paler(L.rgb, 0.6), side: paler(L.rgb, 0.45), side2: paler(L.rgb, 0.3), edge: "none" }
+      : { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
+  }
+
+  /** The glow of an LED strip under a piece: a bright line along its lit edges and a soft wash on the floor. */
+  ledGlow(f, w, h, L) {
+    const u = this.uid;
+    const i = this.c.furniture.indexOf(f);
+    const night = this.mode() === "night";
+    const col = `rgb(${L.rgb.join(",")})`;
+    const a = (0.35 + 0.65 * L.level) * (night ? 1 : 0.8);
+    const line = (off) => this.ledEdges(f, w, h).map(([x1, y1, x2, y2]) => {
+      // Outward normal of the edge, so the light lies on the floor beside the piece.
+      const L2 = Math.hypot(x2 - x1, y2 - y1) || 1;
+      let nx = -(y2 - y1) / L2;
+      let ny = (x2 - x1) / L2;
+      if (nx * ((x1 + x2) / 2 - w / 2) + ny * ((y1 + y2) / 2 - h / 2) < 0) [nx, ny] = [-nx, -ny];
+      return `M${(x1 + nx * off).toFixed(1)} ${(y1 + ny * off).toFixed(1)} L${(x2 + nx * off).toFixed(1)} ${(y2 + ny * off).toFixed(1)}`;
+    }).join(" ");
+    const pad = 90;
+    return `<g class="glow" clip-path="url(#cpall-${u})" style="mix-blend-mode:${night ? "screen" : "normal"}">
+      <mask id="lm-${u}-${i}" maskUnits="userSpaceOnUse" x="${-pad}" y="${-pad}" width="${w + pad * 2}" height="${h + pad * 2}">
+        <rect x="${-pad}" y="${-pad}" width="${w + pad * 2}" height="${h + pad * 2}" fill="#fff"/><rect width="${w}" height="${h}" fill="#000"/></mask>
+      <g transform="${furnitureTransform(f, w, h)}"><g mask="url(#lm-${u}-${i})">
+        <path d="${line(16)}" stroke="${col}" stroke-width="34" stroke-opacity="${(a * 0.5).toFixed(3)}" stroke-linecap="round" fill="none" filter="url(#lb-${u})"/>
+        <path d="${line(3)}" stroke="${paler(L.rgb, 0.35)}" stroke-width="5" stroke-opacity="${Math.min(1, a).toFixed(3)}" stroke-linecap="round" fill="none" filter="url(#ct-${u})"/>
+      </g></g></g>`;
+  }
+
+  /** Tap target for a lamp or LED piece in the 2D plan. */
+  lampHit2d(f, w, h) {
+    const i = this.c.furniture.indexOf(f);
+    let shapes;
+    if (isLampPiece(f)) {
+      shapes = lampHeads(f, w, h, this.ceil(), this.lampBase(f)).map((hd) => `<circle cx="${hd.lx}" cy="${hd.ly}" r="${Math.max(18, hd.r + 8)}"/>`).join("");
+      if (f.type === "spot_rail" || f.type === "pendant_cluster") shapes += `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
+    } else shapes = `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
+    return `<g class="room-hit" data-lamp="${i}" fill="transparent" transform="${furnitureTransform(f, w, h)}">${shapes}</g>`;
+  }
+
+  /** A lamp seen from above (local coordinates), with a halo when it is on. */
+  lamp2d(f, w, h, q, L) {
+    const u = this.uid;
+    const i = this.c.furniture.indexOf(f);
+    const on = !!(L && L.on);
+    const night = this.mode() === "night";
+    const gid = `lh-${u}-${i}`;
+    let svg = "";
+    if (on) {
+      const a = 0.45 + 0.5 * L.level;
+      svg += `<defs><radialGradient id="${gid}"><stop offset="0" stop-color="${paler(L.rgb, 0.7)}" stop-opacity="${Math.min(1, a * (night ? 1 : 0.85)).toFixed(3)}"/>
+        <stop offset="0.35" stop-color="rgb(${L.rgb.join(",")})" stop-opacity="${(a * 0.45).toFixed(3)}"/>
+        <stop offset="1" stop-color="rgb(${L.rgb.join(",")})" stop-opacity="0"/></radialGradient>
+        <radialGradient id="${gid}-g" cx="0.42" cy="0.38"><stop offset="0" stop-color="#fff"/><stop offset="0.55" stop-color="${paler(L.rgb, 0.6)}"/><stop offset="1" stop-color="${paler(L.rgb, 0.2)}"/></radialGradient></defs>`;
+    }
+    const blend = `style="mix-blend-mode:${night ? "screen" : "normal"}"`;
+    const halo = (x, y, R) => (on ? `<circle cx="${x}" cy="${y}" r="${R.toFixed(1)}" fill="url(#${gid})" ${blend}/>` : "");
+    const ln = `stroke="${q.line}" stroke-width="1.2"`;
+    const shade = on ? paler(L.rgb, 0.7) : q.linen;
+    const dome = on ? paler(L.rgb, 0.45) : q.linen;
+    const lens = on ? "#fff" : q.screenEdge;
+    const heads = lampHeads(f, w, h, this.ceil(), this.lampBase(f));
+    const spotHead = (hd, k = 2.6) => halo(hd.lx, hd.ly, hd.r * k)
+      + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${q.metal}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.55).toFixed(1)}" fill="${lens}"/>`;
+    switch (f.type) {
+      case "ceiling_flush": {
+        const hd = heads[0];
+        return svg + halo(hd.lx, hd.ly, hd.r * 2.1) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${shade}" ${ln}/>`
+          + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.62).toFixed(1)}" fill="none" ${ln} stroke-opacity="0.45"/>`;
+      }
+      case "spot":
+        return svg + spotHead(heads[0]);
+      case "spot_rail":
+        return svg + heads.map((hd) => halo(hd.lx, hd.ly, hd.r * 3)).join("")
+          + `<rect x="0" y="${h / 2 - 2}" width="${w}" height="4" rx="2" fill="${q.leg}"/>` + heads.map((hd) => spotHead(hd, 0)).join("");
+      case "pendant_dome": {
+        const hd = heads[0];
+        return svg + halo(hd.lx, hd.ly, hd.r * 1.9) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${dome}" ${ln}/>`
+          + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.55).toFixed(1)}" fill="none" ${ln} stroke-opacity="0.4"/><circle cx="${hd.lx}" cy="${hd.ly}" r="3" fill="${q.leg}"/>`;
+      }
+      case "pendant_globe": {
+        const hd = heads[0];
+        return svg + halo(hd.lx, hd.ly, hd.r * 2.4) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${on ? `url(#${gid}-g)` : q.linen}" ${ln}/>`
+          + (on ? "" : `<circle cx="${hd.lx - hd.r * 0.3}" cy="${hd.ly - hd.r * 0.3}" r="${(hd.r * 0.28).toFixed(1)}" fill="#fff" fill-opacity="0.5"/>`);
+      }
+      case "pendant_cluster":
+        return svg + heads.map((hd) => halo(hd.lx, hd.ly, hd.r * 2.4)).join("")
+          + heads.map((hd) => `<line x1="${w / 2}" y1="${h / 2}" x2="${hd.lx}" y2="${hd.ly}" stroke="${q.leg}" stroke-width="1" stroke-opacity="0.7"/>`).join("")
+          + `<circle cx="${w / 2}" cy="${h / 2}" r="5" fill="${q.leg}"/>`
+          + heads.map((hd) => `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${dome}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="2" fill="${q.leg}"/>`).join("");
+      default: {
+        // Floor lamp, table lamp and the lamp on a nightstand: a round shade seen from above.
+        const hd = heads[0];
+        return svg + halo(hd.lx, hd.ly, hd.r * 2.4) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${shade}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="2.5" fill="${q.leg}"/>`;
+      }
+    }
+  }
+
+  /** A circle of plan points around (x, y). */
+  circ(x, y, r, n = 14) {
+    return Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * Math.PI * 2) * r, y + Math.sin((k / n) * Math.PI * 2) * r]);
+  }
+
+  /** A soft cone of light in 3D, from a ring at zA to a ring at zB, fading towards zB. */
+  cone3d(x, y, zA, rA, zB, rB, col, a) {
+    const v = this.view3d();
+    const pts = [];
+    for (let k = 0; k < 18; k++) {
+      const t = (k / 18) * Math.PI * 2;
+      pts.push(v.proj(x + Math.cos(t) * rA, y + Math.sin(t) * rA, zA), v.proj(x + Math.cos(t) * rB, y + Math.sin(t) * rB, zB));
+    }
+    const hp = hull(pts);
+    const [ax, ay] = v.proj(x, y, zA);
+    const [bx, by] = v.proj(x, y, zB);
+    const id = `lc-${this.uid}-${this._lightDefs.length}`;
+    const stops = `<stop offset="0" stop-color="${col}" stop-opacity="${Math.min(0.9, a).toFixed(3)}"/>
+      <stop offset="0.55" stop-color="${col}" stop-opacity="${(a * 0.38).toFixed(3)}"/><stop offset="1" stop-color="${col}" stop-opacity="${(a * 0.06).toFixed(3)}"/>`;
+    if (Math.hypot(bx - ax, by - ay) < 3) {
+      // Seen straight along the beam: a round pool instead of a cone.
+      const R = Math.max(...hp.map(([px, py]) => Math.hypot(px - ax, py - ay)));
+      this._lightDefs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${R.toFixed(1)}">${stops}</radialGradient>`);
+    } else {
+      this._lightDefs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}">${stops}</linearGradient>`);
+    }
+    return `<polygon points="${hp.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="url(#${id})" filter="url(#ct-${this.uid})" style="mix-blend-mode:${this._lightBlend}"/>`;
+  }
+
+  /** A round glow on screen around a point in 3D (the light right at a bulb or shade). */
+  halo3d(x, y, z, R, rgb, a) {
+    const v = this.view3d();
+    const [sx, sy] = v.proj(x, y, z);
+    const [ex, ey] = v.proj(x + R, y, z);
+    const sr = Math.max(4, Math.hypot(ex - sx, ey - sy));
+    const id = `lo-${this.uid}-${this._lightDefs.length}`;
+    this._lightDefs.push(`<radialGradient id="${id}"><stop offset="0" stop-color="${paler(rgb, 0.75)}" stop-opacity="${Math.min(1, a).toFixed(3)}"/>
+      <stop offset="0.4" stop-color="rgb(${rgb.join(",")})" stop-opacity="${(a * 0.4).toFixed(3)}"/><stop offset="1" stop-color="rgb(${rgb.join(",")})" stop-opacity="0"/></radialGradient>`);
+    return `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${sr.toFixed(1)}" fill="url(#${id})" style="mix-blend-mode:${this._lightBlend}"/>`;
+  }
+
+  /** The beams of a lit lamp: down to the floor (or table), and up for floor and table lamps. */
+  lampBeams3d(f, L, heads) {
+    if (!L || !L.on) return { back: "", front: "" };
+    const night = this.mode() === "night";
+    const col = `rgb(${L.rgb.join(",")})`;
+    const a = (0.2 + 0.45 * L.level) * (night ? 1 : 0.7);
+    const floorZ = f.type === "table_lamp" ? this.lampBase(f) : f.type === "nightstand" ? (FURNITURE.nightstand.z || 48) : 0;
+    let back = "";
+    let front = "";
+    for (const hd of heads) {
+      const { x, y, z0, z1, r, beam } = hd;
+      const rB = { wide: 78, narrow: 22, down: Math.max(40, r * 2.2), all: 62, updown: Math.max(26, r * 2.4) }[beam] || 40;
+      back += this.cone3d(x, y, z0, Math.max(2, r * (beam === "narrow" ? 0.6 : 0.9)), floorZ, rB, col, a * (beam === "narrow" ? 1.15 : beam === "all" ? 0.7 : 1));
+      if (beam === "updown" || beam === "all") front += this.cone3d(x, y, z1, r * 0.85, z1 + (beam === "all" ? 40 : 55), r * 2.6, col, a * 0.65);
+      front += this.halo3d(x, y, beam === "updown" || beam === "all" ? (z0 + z1) / 2 : z0, Math.max(10, r * (beam === "narrow" ? 2.2 : 1.6)), L.rgb, a * 1.6);
+    }
+    return { back, front };
+  }
+
+  /** A lamp built in 3D: fixture, cord, and its beams when it is on. */
+  lamp3d(f, w, h, spec, q) {
+    const v = this.view3d();
+    const L = this.pieceLight(f);
+    const on = !!(L && L.on);
+    const heads = this.lampHeadsWorld(f);
+    const ceil = this.ceil();
+    const shade = this.shadeColors(L, q);
+    const white = { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
+    const metal = { top: q.metal, side: q.metal, side2: q.leg, edge: "none" };
+    const lens = on ? { top: q.metal, side: paler(L.rgb, 0.5), side2: paler(L.rgb, 0.35), edge: "none" } : metal;
+    const cord = (x, y, z0, z1) => {
+      const [ax, ay] = v.proj(x, y, z0);
+      const [bx, by] = v.proj(x, y, z1);
+      return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${q.leg}" stroke-width="1.2" stroke-opacity="0.75"/>`;
+    };
+    const { back, front } = this.lampBeams3d(f, L, heads);
+    let mid = "";
+    const O = { noLight: true };
+    switch (f.type) {
+      case "ceiling_flush":
+        for (const hd of heads) mid += this.prism(this.circ(hd.x, hd.y, hd.r), hd.z0, hd.z1, on ? { ...shade, top: q.linen } : white, O);
+        break;
+      case "spot":
+        for (const hd of heads) mid += this.prism(this.circ(hd.x, hd.y, hd.r, 10), hd.z0, hd.z1, lens, O);
+        break;
+      case "spot_rail": {
+        const rail = [[0, h / 2 - 2], [w, h / 2 - 2], [w, h / 2 + 2], [0, h / 2 + 2]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
+        mid += this.prism(rail, ceil - 4, ceil, metal, O);
+        for (const hd of heads) mid += cord(hd.x, hd.y, hd.z1, ceil - 4) + this.prism(this.circ(hd.x, hd.y, hd.r, 10), hd.z0, hd.z1, lens, O);
+        break;
+      }
+      case "pendant_dome":
+      case "pendant_cluster":
+        if (f.type === "pendant_cluster") {
+          const [cx, cy] = furnitureLocalToWorld(f, w, h, w / 2, h / 2);
+          mid += this.prism(this.circ(cx, cy, 6, 10), ceil - 3, ceil, white, O);
+        }
+        for (const hd of heads) {
+          const zm = hd.z0 + (hd.z1 - hd.z0) * 0.5;
+          mid += cord(hd.x, hd.y, hd.z1, ceil) + this.prism(this.circ(hd.x, hd.y, hd.r), hd.z0, zm, white, O) + this.prism(this.circ(hd.x, hd.y, hd.r * 0.5), zm, hd.z1, white, O);
+        }
+        break;
+      case "pendant_globe":
+        for (const hd of heads) {
+          const zc = (hd.z0 + hd.z1) / 2;
+          const [sx, sy] = v.proj(hd.x, hd.y, zc);
+          const [ex, ey] = v.proj(hd.x + hd.r, hd.y, zc);
+          const sr = Math.hypot(ex - sx, ey - sy);
+          const id = `lg-${this.uid}-${this._lightDefs.length}`;
+          this._lightDefs.push(on
+            ? `<radialGradient id="${id}" cx="0.42" cy="0.38"><stop offset="0" stop-color="#fff"/><stop offset="0.55" stop-color="${paler(L.rgb, 0.6)}"/><stop offset="1" stop-color="${paler(L.rgb, 0.25)}"/></radialGradient>`
+            : `<radialGradient id="${id}" cx="0.38" cy="0.32"><stop offset="0" stop-color="${q.linen}"/><stop offset="1" stop-color="${q.linenSide2}"/></radialGradient>`);
+          mid += cord(hd.x, hd.y, hd.z1, ceil) + `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${sr.toFixed(1)}" fill="url(#${id})" stroke="${q.line}" stroke-width="0.8"/>`;
+        }
+        break;
+      case "floor_lamp":
+      case "table_lamp": {
+        // Round base, thin pole and a round shade that glows in the light's colour.
+        const hd = heads[0];
+        const b = f.type === "table_lamp" ? this.lampBase(f) : 0;
+        const leg = { top: q.leg, side: q.leg, side2: q.leg, edge: "none" };
+        const rb = f.type === "table_lamp" ? Math.min(6, hd.r * 0.6) : Math.min(11, hd.r * 0.7);
+        mid += this.prism(this.circ(hd.x, hd.y, rb, 10), b, b + 2, leg, O)
+          + this.prism(this.circ(hd.x, hd.y, 1.4, 6), b + 2, hd.z0, leg, O)
+          + this.prism(this.circ(hd.x, hd.y, hd.r), hd.z0, hd.z1, on ? { ...shade, top: paler(L.rgb, 0.8) } : white, O);
+        break;
+      }
+      default:
+        break;
+    }
+    const top = Math.max(...heads.map((hd) => hd.z1), spec.lamp === "ceiling" || spec.lamp === "hang" ? ceil : 0);
+    return { svg: `<g>${back}${mid}${front}</g>`, z: top };
+  }
+
+  /** Extra 3D light on a normal piece: the lamp on a nightstand, or an LED strip along its foot. */
+  furnFx3d(f) {
+    const L = this.pieceLight(f);
+    if (!L || !L.on) return "";
+    const [w, h, spec] = furnitureSize(f);
+    if (spec.lamp || spec.flat) return "";
+    if (f.type === "nightstand") {
+      const { back, front } = this.lampBeams3d(f, L, this.lampHeadsWorld(f));
+      return back + front;
+    }
+    const v = this.view3d();
+    const night = this.mode() === "night";
+    const a = (0.4 + 0.6 * L.level) * (night ? 1 : 0.8);
+    let out = "";
+    for (const [x1, y1, x2, y2] of this.ledEdges(f, w, h)) {
+      const [ax, ay] = v.proj(...furnitureLocalToWorld(f, w, h, x1, y1), 3);
+      const [bx, by] = v.proj(...furnitureLocalToWorld(f, w, h, x2, y2), 3);
+      const d = `M${ax.toFixed(1)} ${ay.toFixed(1)} L${bx.toFixed(1)} ${by.toFixed(1)}`;
+      out += `<path d="${d}" stroke="rgb(${L.rgb.join(",")})" stroke-width="9" stroke-opacity="${(a * 0.6).toFixed(3)}" filter="url(#ct-${this.uid})" style="mix-blend-mode:${this._lightBlend}" fill="none"/>`
+        + `<path d="${d}" stroke="${paler(L.rgb, 0.45)}" stroke-width="2.2" stroke-opacity="${Math.min(1, a).toFixed(3)}" stroke-linecap="round" fill="none"/>`;
+    }
+    return out;
+  }
+
+  /** Tap targets for lamps and LED pieces in 3D, drawn where they appear on screen. */
+  lampHits3d() {
+    if (this.edit) return "";
+    const v = this.view3d();
+    let out = "";
+    this.c.furniture.forEach((f, i) => {
+      if (!f.light) return;
+      const [w, h, spec] = furnitureSize(f);
+      if (spec.flat) return;
+      const pts = [];
+      if (isLampPiece(f)) {
+        for (const hd of this.lampHeadsWorld(f)) {
+          const R = Math.max(14, hd.r + 6);
+          for (const z of [hd.z0, hd.z1]) this.circ(hd.x, hd.y, R, 10).forEach(([x, y]) => pts.push(v.proj(x, y, z)));
+        }
+      } else furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(v.proj(x, y, 0), v.proj(x, y, spec.z)));
+      out += `<polygon class="room-hit" data-lamp="${i}" fill="transparent" points="${hull(pts).map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
+    });
+    return out;
+  }
+
   /**
    * A TV is "on" when its entity uses more than standby: a power sensor above
    * `threshold` watts (default 5), or a media player / switch that is on.
@@ -2803,7 +3279,10 @@ class Renderer {
   /** A compact signature of the states the card depends on, to skip needless re-renders. */
   signature() {
     const ids = new Set(["sun.sun"]);
-    this.c.furniture.forEach((f) => f.entity && ids.add(f.entity));
+    this.c.furniture.forEach((f) => {
+      if (f.entity) ids.add(f.entity);
+      if (f.light) ids.add(f.light);
+    });
     this.c.devices.forEach((d) => {
       ids.add(d.entity);
       const t = this.trackSource(d);
@@ -2849,6 +3328,14 @@ function roomLights(fv, room) {
     if (!glows) continue;
     const home = fv.rooms.find((r) => r.points.length > 2 && pointInPolygon(d.x, d.y, r.points));
     if (home === room) add(d.entity);
+  }
+  // Lamps and LED strips placed as furniture.
+  for (const f of fv.furniture || []) {
+    if (!f.light) continue;
+    const [w, h] = furnitureSize(f);
+    const [x, y] = furnitureLocalToWorld(f, w, h, w / 2, h / 2);
+    const home = fv.rooms.find((r) => r.points.length > 2 && pointInPolygon(x, y, r.points));
+    if (home === room) add(f.light);
   }
   return ids;
 }
@@ -3040,7 +3527,8 @@ class GlowFloorplanCard extends HTMLElement {
   _floorActivity(i) {
     const f = this._config.floors[i];
     const st = (id) => this._hass.states[id];
-    const lit = f.devices.some((d) => (d.glow === undefined ? domainOf(d.entity) === "light" : d.glow) && isOn(st(d.entity)));
+    const lit = f.devices.some((d) => (d.glow === undefined ? domainOf(d.entity) === "light" : d.glow) && isOn(st(d.entity)))
+      || f.furniture.some((p) => p.light && isOn(st(p.light)));
     const motion = f.rooms.some((r) => r.motion.some((m) => isOn(st(m))));
     return { lit, motion };
   }
@@ -3317,6 +3805,17 @@ class GlowFloorplanCard extends HTMLElement {
         d.double_tap_action ? () => this._act(cfg, "double_tap") : null
       );
     });
+    root.querySelectorAll(".room-hit[data-lamp]").forEach((el) => {
+      const f = this._fv.furniture[Number(el.dataset.lamp)];
+      if (!f || !f.light) return;
+      const cfg = {
+        entity: f.light,
+        tap_action: f.tap_action || defaultTap(f.light),
+        hold_action: f.hold_action || { action: "more-info" },
+        double_tap_action: f.double_tap_action,
+      };
+      bindPress(el, () => this._act(cfg, "tap"), () => this._act(cfg, "hold"), f.double_tap_action ? () => this._act(cfg, "double_tap") : null);
+    });
     root.querySelectorAll(".room-hit[data-door]").forEach((el) => {
       const d = this._fv.doors[Number(el.dataset.door)];
       if (!d || !d.sensor) return;
@@ -3431,6 +3930,22 @@ const HINTS = {
   doors: "Tegn døre og vinduer i væggene. Træk i enderne (de snapper til væggene) – den første ende er hængslet. Vælg en sensor, så vises døren åben, når sensoren melder åben.",
 };
 
+/** The furniture list for the editor, grouped, filtered by a search text (name or type). */
+function furnitureOptions(search) {
+  const q = String(search || "").trim().toLowerCase();
+  const hit = (k) => !q || FURNITURE[k].name.toLowerCase().includes(q) || k.replace(/_/g, " ").includes(q);
+  const listed = new Set(FURNITURE_GROUPS.flatMap(([, ks]) => ks));
+  const groups = [...FURNITURE_GROUPS, ["Andet", Object.keys(FURNITURE).filter((k) => !listed.has(k))]];
+  let n = 0;
+  const html = groups
+    .map(([label, ks]) => {
+      const opts = ks.filter((k) => FURNITURE[k] && hit(k));
+      n += opts.length;
+      return opts.length ? `<optgroup label="${esc(label)}">${opts.map((k) => `<option value="${k}">${esc(FURNITURE[k].name)}</option>`).join("")}</optgroup>` : "";
+    })
+    .join("");
+  return `<option value="">${q ? (n ? `${n} fundet …` : "Intet fundet") : "+ Møbel eller lampe …"}</option>${html}`;
+}
 
 /* ------------------------------------------------------------------ */
 /* Build a floor from a robot vacuum's map (Glow Vacuum Map)            */
@@ -3761,7 +4276,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       rooms: `<button data-act="add-room">+ Rum</button>`,
       openings: `<button data-act="add-op">+ Åbning</button>`,
       doors: `<button data-act="add-door">+ Dør</button><button data-act="add-window">+ Vindue</button>`,
-      furniture: `<select class="addfurn"><option value="">+ Møbel …</option>${Object.entries(FURNITURE).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join("")}</select>`,
+      furniture: `<input class="furnsearch" type="search" placeholder="Søg møbel eller lampe …" style="width:170px;font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color,#ccc);background:var(--card-background-color,#fff);color:var(--primary-text-color)"><select class="addfurn">${furnitureOptions("")}</select>`,
     }[m];
     this.shadowRoot.innerHTML = `<style>${EDITOR_STYLES}</style>
       <div class="ed">
@@ -3803,6 +4318,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
           </div>
         </details>
         <datalist id="ents">${this._entityOptions()}</datalist>
+        <datalist id="light-ents">${this._entityOptions((id) => /^(light|switch)\./.test(id))}</datalist>
         <datalist id="motion-ents">${this._entityOptions((id) => id.startsWith("binary_sensor."))}</datalist>
       </div>`;
     const root = this.shadowRoot;
@@ -3834,6 +4350,21 @@ class GlowFloorplanCardEditor extends HTMLElement {
     ));
     const addf = root.querySelector(".addfurn");
     if (addf) addf.addEventListener("change", () => addf.value && this._addFurniture(addf.value));
+    const fsearch = root.querySelector(".furnsearch");
+    if (fsearch && addf) {
+      fsearch.addEventListener("input", () => {
+        addf.innerHTML = furnitureOptions(fsearch.value);
+        // Several matches: open the list so one can be picked right away.
+        if (addf.options.length > 1 && fsearch.value.trim()) addf.size = Math.min(8, addf.options.length);
+        else addf.removeAttribute("size");
+      });
+      fsearch.addEventListener("keydown", (ev) => {
+        // Enter adds the first match.
+        if (ev.key !== "Enter") return;
+        const first = [...addf.options].find((o) => o.value);
+        if (first) this._addFurniture(first.value);
+      });
+    }
     root.querySelectorAll("[data-g]").forEach((inp) => inp.addEventListener("change", () => this._globalField(inp.dataset.g, inp)));
     this._wirePanel();
     this._renderStage();
@@ -4369,13 +4900,16 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "rotation") Number(inp.value) ? (f.rotation = Number(inp.value)) : delete f.rotation;
     if (key === "entity") inp.value.trim() ? (f.entity = inp.value.trim()) : delete f.entity;
     if (key === "threshold") inp.value === "" ? delete f.threshold : (f.threshold = Number(inp.value));
+    if (key === "light") inp.value.trim() ? (f.light = inp.value.trim()) : delete f.light;
+    if (key === "light_sides") inp.value === "auto" ? delete f.light_sides : (f.light_sides = inp.value);
+    if (key === "hang") Number(inp.value) > 0 ? (f.hang = Number(inp.value)) : delete f.hang;
     // Keep the centre in place when the size changes.
     const [nw, nh] = furnitureSize(f);
     f.x = Math.round(cx - nw / 2);
     f.y = Math.round(cy - nh / 2);
     this._emit();
     this._renderStage();
-    if (key === "type") this._renderPanel();
+    if (key === "type" || key === "light") this._renderPanel();
   }
 
   /** Window-level drag so the stage can be re-rendered live while dragging. */
@@ -4444,10 +4978,21 @@ class GlowFloorplanCardEditor extends HTMLElement {
       const rot = ((Number(f.rotation) || 0) % 360 + 360) % 360;
       return `<div class="panel">
         <h3>Møbel</h3>
-        <label>Type</label><select data-f="type">${Object.entries(FURNITURE).map(([k, v]) => `<option value="${k}" ${f.type === k ? "selected" : ""}>${v.name}</option>`).join("")}</select>
+        <label>Type</label><select data-f="type">${furnitureOptions("").replace(/<option value="">[^<]*<\/option>/, "").replace(`value="${f.type}"`, `value="${f.type}" selected`)}</select>
         <label>Størrelse</label><div class="grid2"><input data-f="w" type="number" title="Bredde" value="${w}"><input data-f="h" type="number" title="Dybde" value="${h}"></div>
         ${f.type === "tv" ? `<label>Enhed</label><input data-f="entity" list="ents" placeholder="sensor.fjernsyn_power (valgfri)" value="${esc(f.entity || "")}">
         <label>Standby under</label><div class="grid2"><input data-f="threshold" type="number" step="0.5" placeholder="5" value="${f.threshold === undefined ? "" : f.threshold}"><span class="hint">W – over det lyser skærmen</span></div>` : ""}
+        ${(() => {
+          const spec = FURNITURE[f.type] || {};
+          if (spec.flat || spec.down || spec.stairs) return "";
+          const lamp = !!spec.lamp || f.type === "nightstand";
+          const sides = f.light_sides || "auto";
+          return `<label>${lamp ? "Lys" : "LED i bunden"}</label><input data-f="light" list="light-ents" placeholder="${lamp ? "light.loftlampe" : "light.led_kokken (valgfri)"}" value="${esc(f.light || "")}">`
+            + (!lamp && f.light ? `<label>LED-side</label><select data-f="light_sides">${[["auto", LED_FRONT.includes(f.type) ? "Automatisk (forside)" : "Automatisk (hele vejen rundt)"], ["front", "Forside"], ["all", "Hele vejen rundt"], ["front,left,right", "Forside og ender"], ["back", "Bagside"]]
+              .map(([v2, t2]) => `<option value="${v2}" ${sides === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select>` : "")
+            + (spec.lamp === "hang" ? `<label>Højde</label><div class="grid2"><input data-f="hang" type="number" step="5" placeholder="140" value="${f.hang ?? ""}"><span class="hint">underkant over gulv (140 ≈ 1,7 m)</span></div>` : "")
+            + (lamp ? `<div class="hint" style="grid-column:1/-1">Tryk på lampen på kortet tænder/slukker den; hold for detaljer.</div>` : "");
+        })()}
         <label>Drejning</label><select data-f="rotation">${[0, 90, 180, 270].map((r) => `<option value="${r}" ${rot === r ? "selected" : ""}>${r}°</option>`).join("")}${[0, 90, 180, 270].includes(rot) ? "" : `<option value="${rot}" selected>${rot}°</option>`}</select>
         <div class="row">
           <button data-act="rot-left">↺ 90°</button>
