@@ -88,7 +88,7 @@ Editoren har faner øverst:
 | **Enheder** | Træk ikoner på plads. Klik på et ikon for at vælge entitet, ikon og hvad der sker ved tryk. **+ Måling** tilføjer en værdi-chip, fx temperatur. |
 | **Rum** | Klik på et rum og træk i hjørnerne. Den blå prik flytter navnet. Tilføj eller fjern hjørner for L-formede rum. Hjørner snapper til naborum; hold **Alt** for at flytte frit. |
 | **Åbninger** | Fjern væggen mellem to rum (fx stue og spisestue). |
-| **Møbler** | Vælg et møbel, træk det på plads, ændr størrelse med den blå prik og drej i trin på 90°. Blandt møblerne er *Trappe op*, *Trappe ned*, *Fjernsyn*, *Natbord*, *Badekar*, *Håndvask*, *Reol*, *Tremmeseng*, *Plante*, *Tæppe (gulv)*, *Brusekabine*, *Håndvask (væghængt)*, *Køkkenbord (tomt)*, *Køkkenø*, *Barstol*, *Køleskab (højt)*, *TV-bord*, *Standerlampe*, *Sidebord*, *Bænk*, *Skrivebord (uden stol)* og *Kontorstol*. Barstole kan stå ind under køkkenøens bordplade. |
+| **Møbler** | Vælg et møbel, træk det på plads, ændr størrelse med den blå prik og drej i trin på 90°. Blandt møblerne er *Trappe op*, *Trappe ned*, *Fjernsyn*, *Natbord*, *Badekar*, *Håndvask*, *Reol*, *Tremmeseng*, *Plante*, *Tæppe (gulv)*, *Brusekabine*, *Håndvask (væghængt)*, *Køkkenbord (tomt)*, *Køkkenø*, *Barstol*, *Køleskab (højt)*, *TV-bord*, *Standerlampe*, *Sidebord*, *Bænk*, *Skrivebord (uden stol)* og *Kontorstol*. Barstole kan stå ind under køkkenøens bordplade. Listen er delt i grupper (**Lamper & lys** først) og har et søgefelt; Enter tilføjer det første fund. |
 | **Døre & vinduer** | Tegn døre og vinduer i væggene. Den orange ende er hængslet. Kobl en sensor på, så døren tegnes åben, når den er åben. **↻ Drej 90°** drejer døren, vinduet eller åbningen. Typen *Åbning (uden dør)* gør en dør til et hul i væggen, og **Gør til dør** gør det modsatte. |
 | **Kortindstillinger** | Størrelse på tegnefladen, tema (auto/dag/nat), glødstyrke og 3D-indstillinger. |
 
@@ -146,6 +146,16 @@ Om natten er farverne mørke og varme i stedet for blågrå, så et rum med tæn
 ### Fjernsyn, der lyser
 
 Vælg møblet *Fjernsyn*. Under **Enhed** vælges det, der viser om fjernsynet er i brug, fx en strømsensor (`sensor.fjernsyn_power_2`). Under **Standby under** skrives grænsen i watt (standard 5 W). Over grænsen sender fjernsynet en blød hvid lyskegle ud over gulvet, og i 3D lyser skærmen. En mediaafspiller eller et stik virker også – så lyser det, når det er tændt.
+
+### Lamper og LED-strimler som møbler
+
+Lamper kan sættes ind som møbler i stedet for ikoner. Vælg en lampe under **Lamper & lys**, og skriv lys-enheden i feltet **Lys**. Så tegnes den rigtige lampe, og lyset kommer fra den: ud af bunden på en loftlampe, ud af top og bund på en stander- og bordlampe. Et tryk på lampen tænder/slukker den, et hold åbner detaljerne.
+
+Typer: *Loftlampe – plafond*, *Spot (indbygget)*, *Spotskinne*, *Pendel – kuppel*, *Pendel – kugle* (lyser hele vejen rundt), *Pendel – klynge*, *Standerlampe* og *Bordlampe* (stiller sig selv oven på møblet under den). Et *Natbord* med **Lys** tænder sin egen lille lampe. Pendler hænger i højden **Højde** (underkant, standard 140 ≈ 1,7 m).
+
+Alle andre møbler kan få en **LED-strimmel i bunden**: skriv lys-enheden i **LED i bunden**. Køkkenbord, kommode, skab, TV-bord osv. lyser kun på forsiden; køkkenø, senge og sofaer hele vejen rundt. Vælg selv under **LED-side**.
+
+Fjernsynets lys flimrer en smule, mens det er tændt, som om noget afspilles.
 
 ### Møbler i 3D og placering
 
