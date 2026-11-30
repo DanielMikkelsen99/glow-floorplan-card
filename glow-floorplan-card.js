@@ -3947,6 +3947,133 @@ function furnitureOptions(search) {
   return `<option value="">${q ? (n ? `${n} fundet …` : "Intet fundet") : "+ Møbel eller lampe …"}</option>${html}`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Build a floor from a robot vacuum's map (Glow Vacuum Map)            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Rooms for a floor from the rooms a vacuum map reports ({ id, name, bbox: [x0, y0, x1, y1] } in mm).
+ * Where frames overlap, the smallest room gets the area, so the rooms tile without
+ * overlapping (big rooms become L shapes). Real scale: 1 plan unit = 12 mm.
+ * `rot` turns the map clockwise in steps of 90°, `mirror` flips it left-right.
+ * Returns [{ id, name, points }] in plan units, not yet moved onto the canvas.
+ */
+function vacuumFloorRooms(vacRooms, { rot = 0, mirror = false, cell = 50, unit = 12 } = {}) {
+  const rooms = (vacRooms || []).filter((r) => r && Array.isArray(r.bbox) && r.bbox.length === 4)
+    .map((r) => {
+      const [a, b, c, d] = r.bbox.map(Number);
+      return { id: r.id, name: r.name || `Rum ${r.id}`, x0: Math.min(a, c), y0: Math.min(b, d), x1: Math.max(a, c), y1: Math.max(b, d) };
+    })
+    .filter((r) => r.x1 - r.x0 > cell && r.y1 - r.y0 > cell);
+  if (!rooms.length) return [];
+  const minX = Math.min(...rooms.map((r) => r.x0));
+  const minY = Math.min(...rooms.map((r) => r.y0));
+  const nx = Math.ceil((Math.max(...rooms.map((r) => r.x1)) - minX) / cell);
+  const ny = Math.ceil((Math.max(...rooms.map((r) => r.y1)) - minY) / cell);
+  // Each cell goes to the smallest room whose frame holds its centre.
+  const order = rooms.map((r, i) => i).sort((i, j) => (rooms[i].x1 - rooms[i].x0) * (rooms[i].y1 - rooms[i].y0) - (rooms[j].x1 - rooms[j].x0) * (rooms[j].y1 - rooms[j].y0));
+  const owner = new Int16Array(nx * ny).fill(-1);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = minX + (i + 0.5) * cell;
+      const y = minY + (j + 0.5) * cell;
+      for (const k of order) {
+        const r = rooms[k];
+        if (x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) {
+          owner[j * nx + i] = k;
+          break;
+        }
+      }
+    }
+  // Map mm to plan units: the map's y points up, the plan's down; then mirror and turn.
+  const tf = (x, y) => {
+    let px = x / unit;
+    let py = -y / unit;
+    if (mirror) px = -px;
+    for (let t = 0; t < (((rot / 90) % 4) + 4) % 4; t++) [px, py] = [-py, px];
+    return [Math.round(px), Math.round(py)];
+  };
+  const out = [];
+  rooms.forEach((r, k) => {
+    // Largest 4-connected piece of the room's cells.
+    const seen = new Uint8Array(nx * ny);
+    let best = [];
+    for (let s0 = 0; s0 < nx * ny; s0++) {
+      if (owner[s0] !== k || seen[s0]) continue;
+      const comp = [];
+      const stack = [s0];
+      seen[s0] = 1;
+      while (stack.length) {
+        const c = stack.pop();
+        comp.push(c);
+        const i = c % nx;
+        const j = (c - i) / nx;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const i2 = i + di;
+          const j2 = j + dj;
+          if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue;
+          const c2 = j2 * nx + i2;
+          if (owner[c2] === k && !seen[c2]) {
+            seen[c2] = 1;
+            stack.push(c2);
+          }
+        }
+      }
+      if (comp.length > best.length) best = comp;
+    }
+    if (best.length < 4) return;
+    const inside = new Set(best);
+    const has = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && inside.has(j * nx + i);
+    // Boundary edges of the piece, each with the room on the same side, chained into loops.
+    const next = new Map();
+    const addE = (a, b) => (next.get(a.join()) || next.set(a.join(), []).get(a.join())).push(b);
+    for (const c of best) {
+      const i = c % nx;
+      const j = (c - i) / nx;
+      if (!has(i, j - 1)) addE([i, j], [i + 1, j]);
+      if (!has(i + 1, j)) addE([i + 1, j], [i + 1, j + 1]);
+      if (!has(i, j + 1)) addE([i + 1, j + 1], [i, j + 1]);
+      if (!has(i - 1, j)) addE([i, j + 1], [i, j]);
+    }
+    let loop = null;
+    let loopArea = 0;
+    while (next.size) {
+      const startKey = next.keys().next().value;
+      const pts = [];
+      let key = startKey;
+      for (let guard = 0; guard < 200000; guard++) {
+        const list = next.get(key);
+        if (!list) break;
+        const b = list.pop();
+        if (!list.length) next.delete(key);
+        pts.push(key.split(",").map(Number));
+        key = b.join();
+        if (key === startKey) break;
+      }
+      let area = 0;
+      for (let q = 0; q < pts.length; q++) {
+        const [x1, y1] = pts[q];
+        const [x2, y2] = pts[(q + 1) % pts.length];
+        area += x1 * y2 - x2 * y1;
+      }
+      if (Math.abs(area) > loopArea) {
+        loopArea = Math.abs(area);
+        loop = pts;
+      }
+    }
+    if (!loop) return;
+    // Drop points in the middle of straight runs.
+    const simple = loop.filter((p, q) => {
+      const a = loop[(q - 1 + loop.length) % loop.length];
+      const b = loop[(q + 1) % loop.length];
+      return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) !== 0;
+    });
+    const points = simple.map(([i, j]) => tf(minX + i * cell, minY + j * cell));
+    out.push({ id: r.id, name: r.name, points });
+  });
+  return out;
+}
+
 class GlowFloorplanCardEditor extends HTMLElement {
   constructor() {
     super();
@@ -4070,6 +4197,67 @@ class GlowFloorplanCardEditor extends HTMLElement {
       .join("");
   }
 
+
+  /** Position sensors from Glow Vacuum Map that report rooms (vacuum_entity + rooms with bbox). */
+  _vacSources() {
+    if (!this._hass) return [];
+    return Object.entries(this._hass.states)
+      .filter(([id, e]) => id.startsWith("sensor.") && e.attributes && e.attributes.vacuum_entity && Array.isArray(e.attributes.rooms) && e.attributes.rooms.some((r) => r && Array.isArray(r.bbox)))
+      .map(([id, e]) => ({ id, name: e.attributes.friendly_name || id, n: e.attributes.rooms.length }));
+  }
+
+  /**
+   * On an empty floor (or one holding only rooms built from the vacuum map):
+   * build the floor's rooms from a vacuum map, in real size.
+   */
+  _vacPanel() {
+    const c = this._config;
+    const built = c.rooms.length && c.rooms.every((r) => r.vacuum_room !== undefined) && !c.furniture.length && !c.doors.length && !c.openings.length;
+    if (c.rooms.length && !built) return "";
+    const src = this._vacSources();
+    if (!src.length) {
+      return built ? "" : `<div class="hint">Tom etage. Har du <b>Glow Vacuum Map</b>, kan etagen bygges ud fra støvsugerens kort med rigtige størrelser.</div>`;
+    }
+    const last = this._vacLast || {};
+    return `<div class="panel">
+      <h3>${built ? "Byg igen fra støvsugerkort" : "Byg etagen fra støvsugerkort"}</h3>
+      ${src.length > 1 ? `<label>Kort</label><select data-vac="src">${src.map((x) => `<option value="${esc(x.id)}" ${last.src === x.id ? "selected" : ""}>${esc(x.name)} (${x.n} rum)</option>`).join("")}</select>` : `<label>Kort</label><span class="hint">${esc(src[0].name)} – ${src[0].n} rum</span><input type="hidden" data-vac="src" value="${esc(src[0].id)}">`}
+      <label>Drejning</label><select data-vac="rot">${[0, 90, 180, 270].map((r) => `<option value="${r}" ${(last.rot || 0) === r ? "selected" : ""}>${r}°</option>`).join("")}</select>
+      <label>Spejlvend</label><input data-vac="mirror" type="checkbox" ${last.mirror ? "checked" : ""}>
+      <div class="row"><button data-vac="build">${built ? "Byg igen" : "Byg etage"}</button></div>
+      <div class="hint" style="grid-column:1/-1">Rummene bygges i rigtig størrelse ud fra støvsugerens rum-rammer. Hvor rammerne overlapper, får det mindste rum pladsen. Ret bagefter væggene til under <b>Rum</b>. ${built ? "Så længe etagen kun har de byggede rum, kan du bygge igen med en anden drejning." : ""}</div>
+    </div>`;
+  }
+
+  _buildFromVacuum(srcId, rot, mirror) {
+    const st = this._hass && this._hass.states[srcId];
+    if (!st) return;
+    this._vacLast = { src: srcId, rot, mirror };
+    const rooms = vacuumFloorRooms(st.attributes.rooms, { rot, mirror });
+    if (!rooms.length) return;
+    const c = this._config;
+    const pts = rooms.flatMap((r) => r.points);
+    const m = 60;
+    const minX = Math.min(...pts.map((p) => p[0]));
+    const minY = Math.min(...pts.map((p) => p[1]));
+    const w = Math.max(...pts.map((p) => p[0])) - minX;
+    const h = Math.max(...pts.map((p) => p[1])) - minY;
+    // Real size: the canvas grows when the home does not fit (it never shrinks).
+    const up = (v) => Math.ceil(v / 50) * 50;
+    c.size = [Math.max(c.size[0], up(w + 2 * m)), Math.max(c.size[1], up(h + 2 * m))];
+    const ox = Math.round((c.size[0] - w) / 2) - minX;
+    const oy = Math.round((c.size[1] - h) / 2) - minY;
+    c.rooms.splice(0, c.rooms.length, ...rooms.map((r) => ({
+      name: r.name,
+      points: r.points.map(([x, y]) => [x + ox, y + oy]),
+      motion: [],
+      vacuum_room: r.id,
+    })));
+    this._sel = null;
+    this._emit();
+    this._render();
+  }
+
   /* ---------- rendering ---------- */
 
   _render() {
@@ -4112,6 +4300,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
           ${this._full.floors.length > 1 ? `<button data-act="del-floor" class="danger">${this._confirmDel ? "Bekræft: slet etage" : "Slet etage"}</button>` : ""}
         </div>
         <div class="hint">${HINTS[m]}</div>
+        ${this._vacPanel()}
         <div class="stage"></div>
         <div class="panelwrap">${this._panel()}</div>
         <details><summary class="hint">Kortindstillinger</summary>
@@ -4153,6 +4342,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
         this._emit();
         this._render();
       });
+    const vb = root.querySelector('[data-vac="build"]');
+    if (vb) vb.addEventListener("click", () => this._buildFromVacuum(
+      (root.querySelector('[data-vac="src"]') || {}).value,
+      Number((root.querySelector('[data-vac="rot"]') || {}).value) || 0,
+      !!(root.querySelector('[data-vac="mirror"]') || {}).checked,
+    ));
     const addf = root.querySelector(".addfurn");
     if (addf) addf.addEventListener("change", () => addf.value && this._addFurniture(addf.value));
     const fsearch = root.querySelector(".furnsearch");
