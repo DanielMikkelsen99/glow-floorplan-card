@@ -12,13 +12,16 @@ cfg.furniture = [
   { type: 'table_lamp', x: 522, y: 134, light: 'light.bed_right' },
   { type: 'ceiling_flush', x: 415, y: 230, light: 'light.bedroom_ceiling' },
   { type: 'dining_table', x: 360, y: 380 },
-  { type: 'pendant_cluster', x: 398, y: 413, w: 90, light: 'light.dining_table' },
+  { type: 'pendant_bar', x: 375, y: 413, w: 140, shade: 'woven', light: 'light.dining_table' },
   { type: 'spot_rail', x: 150, y: 300, w: 100, rotation: 90, light: 'light.dining_spots' },
   { type: 'sofa_corner', x: 395, y: 625, rotation: 180 },
   { type: 'coffee_table', x: 420, y: 700 },
   { type: 'floor_lamp', x: 300, y: 560, light: 'light.corner_1' },
-  { type: 'pendant_globe', x: 455, y: 690, light: 'light.living_globe' },
-  { type: 'pendant_dome', x: 300, y: 820, light: 'light.living_dome' },
+  { type: 'pendant_globe', x: 455, y: 690, shade: 'paper', light: 'light.living_globe' },
+  { type: 'pendant_dome', x: 300, y: 820, finish: 'black', light: 'light.living_dome' },
+  { type: 'pendant_globe', x: 520, y: 600, shade: 'slats', light: 'light.living_slats' },
+  { type: 'pendant_dome', x: 150, y: 140, shade: 'fabric', finish: 'natural', light: 'light.kids' },
+  { type: 'pendant_cluster', x: 120, y: 450, w: 90, shade: 'woven', light: 'light.dining_spots' },
   { type: 'tv', x: 400, y: 890, rotation: 180, entity: 'media_player.tv' },
   { type: 'kitchen_counter', x: 270, y: 1085, light: 'light.kitchen_led' },
   { type: 'kitchen_island', x: 300, y: 990, light: 'light.island_led' },
@@ -36,6 +39,8 @@ const states = (night) => {
   add('light.corner_1', 'on', { brightness: 180, rgb_color: [255, 120, 60] });
   add('light.living_globe', 'on', { brightness: 200, color_temp_kelvin: 2700 });
   add('light.living_dome', 'off');
+  add('light.living_slats', 'on', { brightness: 200, color_temp_kelvin: 2600 });
+  add('light.kids', night ? 'on' : 'off', { brightness: 150, color_temp_kelvin: 2700 });
   add('media_player.tv', 'playing');
   add('light.kitchen_led', 'on', { brightness: 255, rgb_color: [80, 140, 255] });
   add('light.island_led', 'on', { brightness: 255, rgb_color: [80, 140, 255] });
@@ -102,6 +107,11 @@ const states = (night) => {
   await page.waitForTimeout(200);
   last = await page.evaluate(() => window.__last);
   console.log('WITH LIGHT', JSON.stringify(last.furniture[last.furniture.length - 1]));
+  console.log('FIELDS', await ed.locator('[data-f="shade"]').count(), await ed.locator('[data-f="finish"]').count());
+  await ed.locator('[data-f="shade"]').selectOption('woven');
+  await page.waitForTimeout(200);
+  last = await page.evaluate(() => window.__last);
+  console.log('WITH SHADE', JSON.stringify(last.furniture[last.furniture.length - 1]));
   await ed.screenshot({ path: __dirname + '/shot-lamps-editor.png' });
   console.log('ERRORS', JSON.stringify(errs));
   await b.close();

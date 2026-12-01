@@ -217,6 +217,20 @@ Lamps can be placed as furniture instead of as icons. Give one a `light` and it 
 | `pendant_cluster` | Cluster of small pendants (one per ~30 units) | downwards from each |
 | `floor_lamp` | Floor lamp | up and down |
 | `table_lamp` | Table lamp; stands on the furniture under it | up and down onto the table top |
+| `pendant_bar` | Rod with several shades (one per ~38 units) | downwards from each |
+
+Lamps are drawn solid, with shading, and glow from inside when they are on. Choose the shade with `shade` and its colour with `finish`:
+
+| `shade` | Look | When on |
+|---------|------|---------|
+| `smooth` | Painted metal | bright rim where the light leaves |
+| `opal` | Opal glass | glows all over |
+| `fabric` | Fabric / linen | glows softly through |
+| `paper` | Ribbed rice paper | glows through, ribs show |
+| `woven` | Rattan / bamboo weave | bulb shines between the fibres |
+| `slats` | Wooden slats | bulb shines between the slats |
+
+`finish`: `white`, `black`, `grey`, `brass`, `wood`, `natural`. Defaults: globes and flush lamps opal, floor and table lamps fabric, other pendants smooth; woven is natural and slats are wood unless you pick a finish. Clusters and rods with opal, paper or slats use globes, otherwise domes.
 
 A `nightstand` with a `light` lights its own small lamp. Pendants hang at `hang` (bottom above the floor, default 140 ≈ 1.7 m); ceiling lamps sit at `ceiling_height` (default 190). The turnable 3D view cuts its walls low, so lamps there hang just above the wall tops (`ceiling_height_3d`, default wall height + 35).
 
