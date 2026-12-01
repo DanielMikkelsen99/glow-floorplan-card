@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.15.1";
+const VERSION = "1.16.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -432,12 +432,13 @@ const FURNITURE = {
   pendant_dome: { name: "Pendel – kuppel", w: 42, h: 42, z: 0, lamp: "hang", beam: "down" },
   pendant_globe: { name: "Pendel – kugle", w: 34, h: 34, z: 0, lamp: "hang", beam: "all" },
   pendant_cluster: { name: "Pendel – klynge", w: 90, h: 36, z: 0, lamp: "hang", beam: "down" },
+  pendant_bar: { name: "Pendel – stang", w: 140, h: 30, z: 0, lamp: "hang", beam: "down" },
   table_lamp: { name: "Bordlampe", w: 26, h: 26, z: 32, lamp: "table", beam: "updown" },
 };
 
 /** Groups for the furniture list in the editor (lamps first, then furniture by room). */
 const FURNITURE_GROUPS = [
-  ["Lamper & lys", ["ceiling_flush", "spot", "spot_rail", "pendant_dome", "pendant_globe", "pendant_cluster", "floor_lamp", "table_lamp"]],
+  ["Lamper & lys", ["ceiling_flush", "spot", "spot_rail", "pendant_dome", "pendant_globe", "pendant_cluster", "pendant_bar", "floor_lamp", "table_lamp"]],
   ["Stue", ["sofa_2", "sofa_3", "sofa_corner", "armchair", "coffee_table", "side_table", "tv", "tv_bench", "bookshelf", "rug", "plant"]],
   ["Soveværelse", ["single_bed", "double_bed", "crib", "nightstand", "dresser", "cabinet"]],
   ["Køkken & spisestue", ["kitchen_counter", "counter", "kitchen_island", "fridge", "bar_stool", "dining_table", "bench"]],
@@ -447,6 +448,45 @@ const FURNITURE_GROUPS = [
 
 /** Pieces that usually stand against a wall: their LED strip lights only the front. */
 const LED_FRONT = ["kitchen_counter", "counter", "sink", "washbasin", "dresser", "cabinet", "tv_bench", "bookshelf", "fridge", "desk", "desk_simple", "washing_machine", "dryer", "tv", "bench"];
+
+/** Colours a lamp can have (`finish`): [name in the editor, colour]. */
+const LAMP_FINISH = {
+  white: ["Hvid", "#efebe4"], black: ["Sort", "#2b2b2d"], grey: ["Grå", "#8b9097"],
+  brass: ["Messing", "#b8914a"], wood: ["Træ", "#a8774a"], natural: ["Naturfiber", "#c9a467"],
+};
+/** Shade materials (`shade`): how a lamp looks and how its light shines through. */
+const LAMP_SHADES = {
+  smooth: "Glat metal", opal: "Opalglas", fabric: "Stof / linned", paper: "Rispapir", woven: "Flet / rattan", slats: "Træ-lameller",
+};
+const SHADE_FINISH = { smooth: "white", opal: "white", fabric: "white", paper: "white", woven: "natural", slats: "wood" };
+
+/** The shade material of a lamp, with a default per lamp type. */
+function lampShade(f) {
+  if (LAMP_SHADES[f.shade]) return f.shade;
+  if (f.type === "pendant_globe" || f.type === "ceiling_flush") return "opal";
+  if (f.type === "floor_lamp" || f.type === "table_lamp" || f.type === "nightstand") return "fabric";
+  return "smooth";
+}
+
+/** The colour of a lamp's shade (hex). */
+function lampFinish(f) {
+  const k = LAMP_FINISH[f.finish] ? f.finish : SHADE_FINISH[lampShade(f)] || "white";
+  return LAMP_FINISH[k][1];
+}
+
+/** The shape of a pendant's shades: dome or globe. */
+function pendantShape(f) {
+  if (f.type === "pendant_globe") return "globe";
+  if (f.type === "pendant_dome") return "dome";
+  return ["opal", "paper", "slats"].includes(lampShade(f)) ? "globe" : "dome";
+}
+
+/** A hex colour mixed towards another hex colour by k. */
+function hexMix(a, b, k) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join("")}`;
+}
 
 /** True for a piece drawn as a lamp (a lamp type, or a nightstand whose lamp has a light). */
 function isLampPiece(f) {
@@ -478,14 +518,22 @@ function lampHeads(f, w, h, ceil, base = 0) {
       return Array.from({ length: n }, (_, i) => ({ lx: (w * (i + 0.5)) / n, ly: h / 2, z0: ceil - 14, z1: ceil - 6, r: Math.min(6, h * 0.6), beam }));
     }
     case "pendant_dome":
-      return [{ lx: w / 2, ly: h / 2, z0: hang, z1: hang + m * 0.32, r: m / 2, beam }];
+      return [{ lx: w / 2, ly: h / 2, z0: hang, z1: hang + m * 0.4, r: m / 2, beam }];
     case "pendant_globe":
       return [{ lx: w / 2, ly: h / 2, z0: hang - m / 2, z1: hang + m / 2, r: m / 2, beam }];
     case "pendant_cluster": {
       const n = Math.max(2, Math.round(w / 30));
       const r = Math.min(10, h * 0.32, w / n / 2.2);
       const dz = [0, 16, -10, 8, -4];
-      return Array.from({ length: n }, (_, i) => ({ lx: (w * (i + 0.5)) / n, ly: h / 2 + (i % 2 ? -h * 0.12 : h * 0.12), z0: hang + dz[i % 5], z1: hang + dz[i % 5] + r * 0.9, r, beam }));
+      const k = pendantShape(f) === "globe" ? 2 : 0.8;
+      return Array.from({ length: n }, (_, i) => ({ lx: (w * (i + 0.5)) / n, ly: h / 2 + (i % 2 ? -h * 0.12 : h * 0.12), z0: hang + dz[i % 5], z1: hang + dz[i % 5] + r * k, r, beam }));
+    }
+    case "pendant_bar": {
+      // A rod with shades hanging from it; the rod sits at hang + 22.
+      const n = Math.max(2, Math.round(w / 38));
+      const r = Math.min(h * 0.5, w / n / 2.3);
+      const k = pendantShape(f) === "globe" ? 2 : 0.8;
+      return Array.from({ length: n }, (_, i) => ({ lx: (w * (i + 0.5)) / n, ly: h / 2, z0: hang, z1: hang + r * k, r, beam }));
     }
     case "floor_lamp":
       return [{ lx: w / 2, ly: h / 2, z0: (spec.z || 135) - 30, z1: spec.z || 135, r: m * 0.42, beam }];
@@ -3030,6 +3078,92 @@ class Renderer {
     return `<g class="room-hit" data-lamp="${i}" fill="transparent" transform="${furnitureTransform(f, w, h)}">${shapes}</g>`;
   }
 
+  /**
+   * A lamp shade drawn solid, as a body of revolution: dome, globe, drum (lamp shade)
+   * or disc (flush ceiling lamp). `proj(x, y, z)` maps to screen; the same code draws the
+   * flat plan (proj drops z) and the 3D views. Lit translucent shades (opal, paper,
+   * fabric) glow through; woven and slatted shades show the bulb between fibres or slats.
+   * Gradients and patterns go into `defs`.
+   */
+  shadeBody(proj, x, y, z0, z1, R, shape, shade, fin, L, defs) {
+    const id = `sb-${this.uid}-${(this._sid = (this._sid || 0) + 1)}`;
+    const on = !!(L && L.on);
+    const prof = {
+      dome: (t) => R * (0.14 + 0.86 * Math.sqrt(Math.max(0, 1 - t * t))),
+      globe: (t) => R * Math.max(0.16, Math.sin(Math.PI * (0.05 + 0.9 * t))),
+      drum: (t) => R * (1 - 0.2 * t),
+      disc: (t) => R * (1 - 0.06 * t),
+    }[shape];
+    const T = shape === "globe" ? [0, 0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92, 1] : [0, 0.25, 0.5, 0.75, 1];
+    const N = 28;
+    const ring = (t, rk = 1) => Array.from({ length: N }, (_, k) => {
+      const ang = (k / N) * Math.PI * 2;
+      const r = prof(t) * rk;
+      return proj(x + Math.cos(ang) * r, y + Math.sin(ang) * r, z0 + (z1 - z0) * t);
+    });
+    const P = (pts) => pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ");
+    const sil = hull(T.flatMap((t) => ring(t)));
+    const [cx, cy] = proj(x, y, (z0 + z1) / 2);
+    const sR = Math.max(2, ...sil.map(([px, py]) => Math.hypot(px - cx, py - cy)));
+    const rgb = on ? L.rgb : null;
+    const lhex = on ? `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}` : fin;
+    const translucent = ["opal", "paper", "fabric"].includes(shade);
+    const open = shade === "woven" || shade === "slats";
+    const grad = (stops, fx = 0.32, fy = 0.28) => {
+      const gid = `${id}-${defs.length}`;
+      defs.push(`<radialGradient id="${gid}" cx="0.5" cy="0.5" r="0.55" fx="${fx}" fy="${fy}">${stops.map(([o, c, op = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${op}"/>`).join("")}</radialGradient>`);
+      return `url(#${gid})`;
+    };
+    let base;
+    if (open) base = on ? grad([[0, "#ffffff"], [0.3, paler(rgb, 0.65)], [1, hexMix(fin, "#000000", 0.35)]], 0.5, 0.5) : grad([[0, "#5a4a3a"], [1, "#221c16"]], 0.5, 0.5);
+    else if (translucent && on) base = grad([[0, "#ffffff"], [0.5, hexMix(hexMix(lhex, "#ffffff", 0.8), fin, 0.15)], [1, hexMix(hexMix(lhex, "#ffffff", 0.45), fin, 0.3)]], 0.45, 0.42);
+    else base = grad([[0, hexMix(fin, "#ffffff", 0.45)], [0.55, fin], [1, hexMix(fin, "#000000", 0.4)]]);
+    let svg = `<polygon points="${P(sil)}" fill="${base}"/>`;
+    // A bulb glowing between the fibres or slats.
+    if (open) {
+      const bulb = on ? grad([[0, "#ffffff"], [0.5, paler(rgb, 0.8)], [1, paler(rgb, 0.4), 0]], 0.5, 0.5) : grad([[0, "#9a948a"], [1, "#4a463f", 0]], 0.5, 0.5);
+      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(sR * 0.42).toFixed(1)}" fill="${bulb}"/>`;
+    }
+    const dark = hexMix(fin, "#000000", 0.45);
+    if (shade === "woven") {
+      const st = Math.max(2.4, sR / 6);
+      const pid = `${id}-w`;
+      defs.push(`<pattern id="${pid}" patternUnits="userSpaceOnUse" width="${st.toFixed(1)}" height="${st.toFixed(1)}" patternTransform="rotate(45 ${cx.toFixed(1)} ${cy.toFixed(1)})">
+        <rect width="${st.toFixed(1)}" height="${(st * 0.42).toFixed(1)}" fill="${fin}"/><rect width="${(st * 0.42).toFixed(1)}" height="${st.toFixed(1)}" fill="${hexMix(fin, "#000000", 0.12)}"/></pattern>`);
+      svg += `<polygon points="${P(sil)}" fill="url(#${pid})"/>`;
+      // Woven bands where the tiers meet.
+      for (const t of shape === "globe" ? [0.2, 0.5, 0.8] : [0.05, 0.55]) svg += `<polygon points="${P(ring(t))}" fill="none" stroke="${dark}" stroke-width="${Math.max(0.8, sR * 0.05).toFixed(1)}" stroke-opacity="0.7"/>`;
+    } else if (shade === "slats") {
+      const n = 14;
+      const wd = Math.max(1.1, sR * 0.12);
+      for (let k = 0; k < n; k++) {
+        const ang = (k / n) * Math.PI * 2;
+        const pts = T.map((t) => proj(x + Math.cos(ang) * prof(t), y + Math.sin(ang) * prof(t), z0 + (z1 - z0) * t));
+        svg += `<polyline points="${P(pts)}" fill="none" stroke="${fin}" stroke-width="${wd.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      svg += `<polygon points="${P(ring(T[T.length - 1]))}" fill="${dark}"/>`;
+    } else if (shade === "paper") {
+      for (let k = 1; k < 9; k++) svg += `<polygon points="${P(ring(k / 9))}" fill="none" stroke="${dark}" stroke-width="0.7" stroke-opacity="${on ? 0.25 : 0.35}"/>`;
+    } else if (shade === "fabric") {
+      for (let k = 0; k < 16; k++) {
+        const ang = (k / 16) * Math.PI * 2;
+        const pts = [0, 1].map((t) => proj(x + Math.cos(ang) * prof(t), y + Math.sin(ang) * prof(t), z0 + (z1 - z0) * t));
+        svg += `<polyline points="${P(pts)}" fill="none" stroke="${dark}" stroke-width="0.6" stroke-opacity="0.14"/>`;
+      }
+    }
+    // Volume: darker towards the edge, away from the light (upper left).
+    svg += `<polygon points="${P(sil)}" fill="${grad([[0, "#000", 0], [0.6, "#000", 0.06], [1, "#000", on && (translucent || open) ? 0.16 : 0.38]])}"/>`;
+    if (shade === "smooth" || shade === "opal") {
+      svg += `<ellipse cx="${(cx - sR * 0.32).toFixed(1)}" cy="${(cy - sR * 0.36).toFixed(1)}" rx="${(sR * 0.3).toFixed(1)}" ry="${(sR * 0.16).toFixed(1)}" transform="rotate(-30 ${(cx - sR * 0.32).toFixed(1)} ${(cy - sR * 0.36).toFixed(1)})" fill="#fff" fill-opacity="${on ? 0.3 : 0.5}"/>`;
+    }
+    // The open rim at the bottom: dark, or bright where the light leaves the shade.
+    if (shape === "dome" || shape === "drum") {
+      svg += `<polygon points="${P(ring(0))}" fill="none" stroke="${on ? paler(rgb, 0.55) : dark}" stroke-width="${on ? 1.6 : 0.9}" stroke-opacity="${on ? 0.95 : 0.6}"/>`;
+    }
+    svg += `<polygon points="${P(sil)}" fill="none" stroke="${dark}" stroke-width="0.7" stroke-opacity="0.55"/>`;
+    return svg;
+  }
+
   /** A lamp seen from above (local coordinates), with a halo when it is on. */
   lamp2d(f, w, h, q, L) {
     const u = this.uid;
@@ -3037,55 +3171,56 @@ class Renderer {
     const on = !!(L && L.on);
     const night = this.mode() === "night";
     const gid = `lh-${u}-${i}`;
-    let svg = "";
+    const defs = [];
     if (on) {
       const a = 0.45 + 0.5 * L.level;
-      svg += `<defs><radialGradient id="${gid}"><stop offset="0" stop-color="${paler(L.rgb, 0.7)}" stop-opacity="${Math.min(1, a * (night ? 1 : 0.85)).toFixed(3)}"/>
+      defs.push(`<radialGradient id="${gid}"><stop offset="0" stop-color="${paler(L.rgb, 0.7)}" stop-opacity="${Math.min(1, a * (night ? 1 : 0.85)).toFixed(3)}"/>
         <stop offset="0.35" stop-color="rgb(${L.rgb.join(",")})" stop-opacity="${(a * 0.45).toFixed(3)}"/>
-        <stop offset="1" stop-color="rgb(${L.rgb.join(",")})" stop-opacity="0"/></radialGradient>
-        <radialGradient id="${gid}-g" cx="0.42" cy="0.38"><stop offset="0" stop-color="#fff"/><stop offset="0.55" stop-color="${paler(L.rgb, 0.6)}"/><stop offset="1" stop-color="${paler(L.rgb, 0.2)}"/></radialGradient></defs>`;
+        <stop offset="1" stop-color="rgb(${L.rgb.join(",")})" stop-opacity="0"/></radialGradient>`);
     }
     const blend = `style="mix-blend-mode:${night ? "screen" : "normal"}"`;
     const halo = (x, y, R) => (on ? `<circle cx="${x}" cy="${y}" r="${R.toFixed(1)}" fill="url(#${gid})" ${blend}/>` : "");
-    const ln = `stroke="${q.line}" stroke-width="1.2"`;
-    const shade = on ? paler(L.rgb, 0.7) : q.linen;
-    const dome = on ? paler(L.rgb, 0.45) : q.linen;
-    const lens = on ? "#fff" : q.screenEdge;
+    const fin = lampFinish(f);
+    const shade = lampShade(f);
+    const flat = (x, y) => [x, y];
+    const body = (hd, shape) => this.shadeBody(flat, hd.lx, hd.ly, hd.z0, hd.z1, hd.r, shape, shade, fin, L, defs);
+    const ln = `stroke="${hexMix(fin, "#000000", 0.5)}" stroke-width="1"`;
+    const lens = on ? "#fff" : "#3a3a3a";
     const heads = lampHeads(f, w, h, this.ceil(), this.lampBase(f));
     const spotHead = (hd, k = 2.6) => halo(hd.lx, hd.ly, hd.r * k)
-      + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${q.metal}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.55).toFixed(1)}" fill="${lens}"/>`;
+      + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${fin}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.55).toFixed(1)}" fill="${lens}"/>`;
+    const cordC = "#1e1e20";
+    let svg = "";
     switch (f.type) {
-      case "ceiling_flush": {
-        const hd = heads[0];
-        return svg + halo(hd.lx, hd.ly, hd.r * 2.1) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${shade}" ${ln}/>`
-          + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.62).toFixed(1)}" fill="none" ${ln} stroke-opacity="0.45"/>`;
-      }
+      case "ceiling_flush":
+        svg = halo(heads[0].lx, heads[0].ly, heads[0].r * 2.1) + body(heads[0], "disc");
+        break;
       case "spot":
-        return svg + spotHead(heads[0]);
+        svg = spotHead(heads[0]);
+        break;
       case "spot_rail":
-        return svg + heads.map((hd) => halo(hd.lx, hd.ly, hd.r * 3)).join("")
-          + `<rect x="0" y="${h / 2 - 2}" width="${w}" height="4" rx="2" fill="${q.leg}"/>` + heads.map((hd) => spotHead(hd, 0)).join("");
-      case "pendant_dome": {
-        const hd = heads[0];
-        return svg + halo(hd.lx, hd.ly, hd.r * 1.9) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${dome}" ${ln}/>`
-          + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.55).toFixed(1)}" fill="none" ${ln} stroke-opacity="0.4"/><circle cx="${hd.lx}" cy="${hd.ly}" r="3" fill="${q.leg}"/>`;
-      }
-      case "pendant_globe": {
-        const hd = heads[0];
-        return svg + halo(hd.lx, hd.ly, hd.r * 2.4) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${on ? `url(#${gid}-g)` : q.linen}" ${ln}/>`
-          + (on ? "" : `<circle cx="${hd.lx - hd.r * 0.3}" cy="${hd.ly - hd.r * 0.3}" r="${(hd.r * 0.28).toFixed(1)}" fill="#fff" fill-opacity="0.5"/>`);
-      }
+        svg = heads.map((hd) => halo(hd.lx, hd.ly, hd.r * 3)).join("")
+          + `<rect x="0" y="${h / 2 - 2}" width="${w}" height="4" rx="2" fill="${fin}" ${ln}/>` + heads.map((hd) => spotHead(hd, 0)).join("");
+        break;
+      case "pendant_bar":
+        svg = heads.map((hd) => halo(hd.lx, hd.ly, hd.r * 2.2)).join("")
+          + `<rect x="2" y="${h / 2 - 1.5}" width="${w - 4}" height="3" rx="1.5" fill="${cordC}"/>` + heads.map((hd) => body(hd, pendantShape(f))).join("");
+        break;
       case "pendant_cluster":
-        return svg + heads.map((hd) => halo(hd.lx, hd.ly, hd.r * 2.4)).join("")
-          + heads.map((hd) => `<line x1="${w / 2}" y1="${h / 2}" x2="${hd.lx}" y2="${hd.ly}" stroke="${q.leg}" stroke-width="1" stroke-opacity="0.7"/>`).join("")
-          + `<circle cx="${w / 2}" cy="${h / 2}" r="5" fill="${q.leg}"/>`
-          + heads.map((hd) => `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${dome}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="2" fill="${q.leg}"/>`).join("");
-      default: {
-        // Floor lamp, table lamp and the lamp on a nightstand: a round shade seen from above.
-        const hd = heads[0];
-        return svg + halo(hd.lx, hd.ly, hd.r * 2.4) + `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${shade}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="2.5" fill="${q.leg}"/>`;
-      }
+        svg = heads.map((hd) => halo(hd.lx, hd.ly, hd.r * 2.4)).join("")
+          + heads.map((hd) => `<line x1="${w / 2}" y1="${h / 2}" x2="${hd.lx}" y2="${hd.ly}" stroke="${cordC}" stroke-width="1"/>`).join("")
+          + `<circle cx="${w / 2}" cy="${h / 2}" r="5" fill="${cordC}"/>` + heads.map((hd) => body(hd, pendantShape(f))).join("");
+        break;
+      case "pendant_dome":
+      case "pendant_globe":
+        svg = halo(heads[0].lx, heads[0].ly, heads[0].r * (f.type === "pendant_globe" ? 2.4 : 1.9)) + body(heads[0], pendantShape(f));
+        break;
+      default:
+        // Floor lamp, table lamp and the lamp on a nightstand: a drum shade seen from above.
+        svg = halo(heads[0].lx, heads[0].ly, heads[0].r * 2.4) + body(heads[0], "drum");
+        break;
     }
+    return (defs.length ? `<defs>${defs.join("")}</defs>` : "") + svg;
   }
 
   /** A circle of plan points around (x, y). */
@@ -3143,7 +3278,10 @@ class Renderer {
       const rB = { wide: 78, narrow: 22, down: Math.max(40, r * 2.2), all: 62, updown: Math.max(26, r * 2.4) }[beam] || 40;
       back += this.cone3d(x, y, z0, Math.max(2, r * (beam === "narrow" ? 0.6 : 0.9)), floorZ, rB, col, a * (beam === "narrow" ? 1.15 : beam === "all" ? 0.7 : 1));
       if (beam === "updown" || beam === "all") front += this.cone3d(x, y, z1, r * 0.85, z1 + (beam === "all" ? 40 : 55), r * 2.6, col, a * 0.65);
-      front += this.halo3d(x, y, beam === "updown" || beam === "all" ? (z0 + z1) / 2 : z0, Math.max(10, r * (beam === "narrow" ? 2.2 : 1.6)), L.rgb, a * 1.6);
+      // The glow right at the lamp: around a globe or lamp shade, but under a shade that only lights downwards.
+      const halo = this.halo3d(x, y, beam === "updown" || beam === "all" ? (z0 + z1) / 2 : z0, Math.max(10, r * (beam === "narrow" ? 2.2 : 1.6)), L.rgb, a * 1.6);
+      if (beam === "updown" || beam === "all") front += halo;
+      else back += halo;
     }
     return { back, front };
   }
@@ -3155,21 +3293,25 @@ class Renderer {
     const on = !!(L && L.on);
     const heads = this.lampHeadsWorld(f);
     const ceil = this.ceil();
-    const shade = this.shadeColors(L, q);
-    const white = { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
-    const metal = { top: q.metal, side: q.metal, side2: q.leg, edge: "none" };
-    const lens = on ? { top: q.metal, side: paler(L.rgb, 0.5), side2: paler(L.rgb, 0.35), edge: "none" } : metal;
+    const fin = lampFinish(f);
+    const shade = lampShade(f);
+    const proj = (x, y, z) => v.proj(x, y, z);
+    const defs = this._lightDefs;
+    const body = (hd, shape) => this.shadeBody(proj, hd.x, hd.y, hd.z0, hd.z1, hd.r, shape, shade, fin, L, defs);
+    const metal = { top: fin, side: hexMix(fin, "#000000", 0.15), side2: hexMix(fin, "#000000", 0.35), edge: "none" };
+    const lens = on ? { top: fin, side: paler(L.rgb, 0.5), side2: paler(L.rgb, 0.35), edge: "none" } : metal;
+    const cordC = "#1e1e20";
     const cord = (x, y, z0, z1) => {
       const [ax, ay] = v.proj(x, y, z0);
       const [bx, by] = v.proj(x, y, z1);
-      return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${q.leg}" stroke-width="1.2" stroke-opacity="0.75"/>`;
+      return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${cordC}" stroke-width="1.1"/>`;
     };
     const { back, front } = this.lampBeams3d(f, L, heads);
     let mid = "";
     const O = { noLight: true };
     switch (f.type) {
       case "ceiling_flush":
-        for (const hd of heads) mid += this.prism(this.circ(hd.x, hd.y, hd.r), hd.z0, hd.z1, on ? { ...shade, top: q.linen } : white, O);
+        for (const hd of heads) mid += body(hd, "disc");
         break;
       case "spot":
         for (const hd of heads) mid += this.prism(this.circ(hd.x, hd.y, hd.r, 10), hd.z0, hd.z1, lens, O);
@@ -3180,40 +3322,36 @@ class Renderer {
         for (const hd of heads) mid += cord(hd.x, hd.y, hd.z1, ceil - 4) + this.prism(this.circ(hd.x, hd.y, hd.r, 10), hd.z0, hd.z1, lens, O);
         break;
       }
+      case "pendant_bar": {
+        // A thin rod on two cords, with a shade hanging from it per light.
+        const zr = Math.max(...heads.map((hd) => hd.z1)) + 8;
+        const ends = [[3, h / 2], [w - 3, h / 2]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
+        const [a1, b1] = [v.proj(...ends[0], zr), v.proj(...ends[1], zr)];
+        mid += ends.map(([ex, ey]) => cord(ex, ey, zr, ceil)).join("")
+          + `<line x1="${a1[0].toFixed(1)}" y1="${a1[1].toFixed(1)}" x2="${b1[0].toFixed(1)}" y2="${b1[1].toFixed(1)}" stroke="${cordC}" stroke-width="2.4" stroke-linecap="round"/>`;
+        for (const hd of [...heads].sort((p1, p2) => v.depth(p1.x, p1.y) - v.depth(p2.x, p2.y))) mid += cord(hd.x, hd.y, hd.z1, zr) + body(hd, pendantShape(f));
+        break;
+      }
       case "pendant_dome":
+      case "pendant_globe":
       case "pendant_cluster":
         if (f.type === "pendant_cluster") {
           const [cx, cy] = furnitureLocalToWorld(f, w, h, w / 2, h / 2);
-          mid += this.prism(this.circ(cx, cy, 6, 10), ceil - 3, ceil, white, O);
+          mid += this.prism(this.circ(cx, cy, 6, 10), ceil - 3, ceil, { top: cordC, side: cordC, side2: "#000", edge: "none" }, O);
         }
-        for (const hd of heads) {
-          const zm = hd.z0 + (hd.z1 - hd.z0) * 0.5;
-          mid += cord(hd.x, hd.y, hd.z1, ceil) + this.prism(this.circ(hd.x, hd.y, hd.r), hd.z0, zm, white, O) + this.prism(this.circ(hd.x, hd.y, hd.r * 0.5), zm, hd.z1, white, O);
-        }
-        break;
-      case "pendant_globe":
-        for (const hd of heads) {
-          const zc = (hd.z0 + hd.z1) / 2;
-          const [sx, sy] = v.proj(hd.x, hd.y, zc);
-          const [ex, ey] = v.proj(hd.x + hd.r, hd.y, zc);
-          const sr = Math.hypot(ex - sx, ey - sy);
-          const id = `lg-${this.uid}-${this._lightDefs.length}`;
-          this._lightDefs.push(on
-            ? `<radialGradient id="${id}" cx="0.42" cy="0.38"><stop offset="0" stop-color="#fff"/><stop offset="0.55" stop-color="${paler(L.rgb, 0.6)}"/><stop offset="1" stop-color="${paler(L.rgb, 0.25)}"/></radialGradient>`
-            : `<radialGradient id="${id}" cx="0.38" cy="0.32"><stop offset="0" stop-color="${q.linen}"/><stop offset="1" stop-color="${q.linenSide2}"/></radialGradient>`);
-          mid += cord(hd.x, hd.y, hd.z1, ceil) + `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${sr.toFixed(1)}" fill="url(#${id})" stroke="${q.line}" stroke-width="0.8"/>`;
-        }
+        for (const hd of [...heads].sort((p1, p2) => p1.z1 - p2.z1)) mid += cord(hd.x, hd.y, hd.z1, ceil) + body(hd, pendantShape(f));
         break;
       case "floor_lamp":
       case "table_lamp": {
-        // Round base, thin pole and a round shade that glows in the light's colour.
+        // Round base, thin pole and a solid drum shade.
         const hd = heads[0];
         const b = f.type === "table_lamp" ? this.lampBase(f) : 0;
-        const leg = { top: q.leg, side: q.leg, side2: q.leg, edge: "none" };
+        const legC = hexMix(fin === LAMP_FINISH.white[1] ? "#2b2b2d" : fin, "#000000", 0.1);
+        const leg = { top: legC, side: legC, side2: hexMix(legC, "#000000", 0.3), edge: "none" };
         const rb = f.type === "table_lamp" ? Math.min(6, hd.r * 0.6) : Math.min(11, hd.r * 0.7);
-        mid += this.prism(this.circ(hd.x, hd.y, rb, 10), b, b + 2, leg, O)
+        mid += this.prism(this.circ(hd.x, hd.y, rb, 12), b, b + 2, leg, O)
           + this.prism(this.circ(hd.x, hd.y, 1.4, 6), b + 2, hd.z0, leg, O)
-          + this.prism(this.circ(hd.x, hd.y, hd.r), hd.z0, hd.z1, on ? { ...shade, top: paler(L.rgb, 0.8) } : white, O);
+          + body(hd, "drum");
         break;
       }
       default:
@@ -4908,6 +5046,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "light") inp.value.trim() ? (f.light = inp.value.trim()) : delete f.light;
     if (key === "light_sides") inp.value === "auto" ? delete f.light_sides : (f.light_sides = inp.value);
     if (key === "hang") Number(inp.value) > 0 ? (f.hang = Number(inp.value)) : delete f.hang;
+    if (key === "shade") inp.value ? (f.shade = inp.value) : delete f.shade;
+    if (key === "finish") inp.value ? (f.finish = inp.value) : delete f.finish;
     // Keep the centre in place when the size changes.
     const [nw, nh] = furnitureSize(f);
     f.x = Math.round(cx - nw / 2);
@@ -4995,6 +5135,10 @@ class GlowFloorplanCardEditor extends HTMLElement {
           return `<label>${lamp ? "Lys" : "LED i bunden"}</label><input data-f="light" list="light-ents" placeholder="${lamp ? "light.loftlampe" : "light.led_kokken (valgfri)"}" value="${esc(f.light || "")}">`
             + (!lamp && f.light ? `<label>LED-side</label><select data-f="light_sides">${[["auto", LED_FRONT.includes(f.type) ? "Automatisk (forside)" : "Automatisk (hele vejen rundt)"], ["front", "Forside"], ["all", "Hele vejen rundt"], ["front,left,right", "Forside og ender"], ["back", "Bagside"]]
               .map(([v2, t2]) => `<option value="${v2}" ${sides === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select>` : "")
+            + (spec.lamp && !["spot", "spot_rail"].includes(f.type) ? `<label>Skærm</label><select data-f="shade">${Object.entries(LAMP_SHADES)
+              .map(([k, t2]) => `<option value="${k}" ${lampShade(f) === k ? "selected" : ""}>${t2}</option>`).join("")}</select>` : "")
+            + (spec.lamp ? `<label>Farve</label><select data-f="finish"><option value="">Standard</option>${Object.entries(LAMP_FINISH)
+              .map(([k, [t2]]) => `<option value="${k}" ${f.finish === k ? "selected" : ""}>${t2}</option>`).join("")}</select>` : "")
             + (spec.lamp === "hang" ? `<label>Højde</label><div class="grid2"><input data-f="hang" type="number" step="5" placeholder="140" value="${f.hang ?? ""}"><span class="hint">underkant over gulv (140 ≈ 1,7 m)</span></div>` : "")
             + (lamp ? `<div class="hint" style="grid-column:1/-1">Tryk på lampen på kortet tænder/slukker den; hold for detaljer.</div>` : "");
         })()}

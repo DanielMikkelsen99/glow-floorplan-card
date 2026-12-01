@@ -151,7 +151,7 @@ Vælg møblet *Fjernsyn*. Under **Enhed** vælges det, der viser om fjernsynet e
 
 Lamper kan sættes ind som møbler i stedet for ikoner. Vælg en lampe under **Lamper & lys**, og skriv lys-enheden i feltet **Lys**. Så tegnes den rigtige lampe, og lyset kommer fra den: ud af bunden på en loftlampe, ud af top og bund på en stander- og bordlampe. Et tryk på lampen tænder/slukker den, et hold åbner detaljerne.
 
-Typer: *Loftlampe – plafond*, *Spot (indbygget)*, *Spotskinne*, *Pendel – kuppel*, *Pendel – kugle* (lyser hele vejen rundt), *Pendel – klynge*, *Standerlampe* og *Bordlampe* (stiller sig selv oven på møblet under den). Et *Natbord* med **Lys** tænder sin egen lille lampe. Pendler hænger i højden **Højde** (underkant, standard 140 ≈ 1,7 m).
+Typer: *Loftlampe – plafond*, *Spot (indbygget)*, *Spotskinne*, *Pendel – kuppel*, *Pendel – kugle* (lyser hele vejen rundt), *Pendel – klynge*, *Standerlampe* og *Bordlampe* (stiller sig selv oven på møblet under den). Et *Natbord* med **Lys** tænder sin egen lille lampe. Ny type *Pendel – stang*: en vandret stang med flere skærme over fx spisebordet. Under **Skærm** vælger du materialet (glat metal, opalglas, stof/linned, rispapir, flet/rattan eller træ-lameller), og under **Farve** farven (hvid, sort, grå, messing, træ, naturfiber). Lamperne tegnes massive med skygger; tændt lyser stof, papir og opal igennem, og pæren skinner frem mellem flet og lameller. Pendler hænger i højden **Højde** (underkant, standard 140 ≈ 1,7 m).
 
 Alle andre møbler kan få en **LED-strimmel i bunden**: skriv lys-enheden i **LED i bunden**. Køkkenbord, kommode, skab, TV-bord osv. lyser kun på forsiden; køkkenø, senge og sofaer hele vejen rundt. Vælg selv under **LED-side**.
 
