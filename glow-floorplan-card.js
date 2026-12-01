@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -1596,6 +1596,22 @@ class Renderer {
     return top;
   }
 
+  /** Top of the highest furniture under (x, y) and below height zMax (0 = the floor). */
+  surfaceUnder(x, y, zMax = Infinity) {
+    let top = 0;
+    for (const o of this.c.furniture) {
+      const [ow, oh, os] = furnitureSize(o);
+      if (os.flat || os.lamp || os.down || !(os.z > 0) || os.z >= zMax) continue;
+      let foot = furnitureCorners(o, ow, oh);
+      if (os.inset) {
+        const [l, t2, r2, b2] = os.inset;
+        foot = [[l, t2], [ow - r2, t2], [ow - r2, oh - b2], [l, oh - b2]].map(([lx, ly]) => furnitureLocalToWorld(o, ow, oh, lx, ly));
+      }
+      if (pointInPolygon(x, y, foot)) top = Math.max(top, os.z);
+    }
+    return top;
+  }
+
   /** A lamp's heads in plan coordinates: { x, y, z0, z1, r, beam }. */
   lampHeadsWorld(f) {
     const [w, h] = furnitureSize(f);
@@ -2208,7 +2224,7 @@ class Renderer {
       if (colors.tex) faces.push(`<polygon points="${qp}" fill="url(#tx-${this.uid}-${colors.tex})" pointer-events="none"/>`);
       // Height shading: a touch of light at the top edge, darker where the side meets the floor.
       if (this.c.shading !== false && !opts.flat && z1 - z0 > 8) faces.push(`<polygon points="${qp}" fill="url(#sd-${this.uid})" ${opts.sideExtra || ""}/>`);
-      if (!opts.noLight) faces.push(this.sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1));
+      if (!opts.noLight) faces.push(this.sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1, opts.wall ? 1.7 : 1));
     }
     if (!opts.noTop) {
       const top = corners.map(([x, y]) => v.proj(x, y, z1));
@@ -2227,7 +2243,7 @@ class Renderer {
    * falling off with distance and the angle to the lamp. Light never passes
    * through a wall into the next room. Filled in by svg3d (this._lamps).
    */
-  sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1) {
+  sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1, reach = 1) {
     const lamps = this._lamps;
     if (!lamps || !lamps.length) return "";
     const v = this.view3d();
@@ -2248,14 +2264,18 @@ class Renderer {
       const cx = x1 + dx * t;
       const cy = y1 + dy * t;
       const d = Math.hypot(g.x - cx, g.y - cy);
-      if (d > g.rad) continue;
+      // Walls catch a lamp's light from further away than furniture does.
+      const R = g.rad * reach;
+      if (d > R) continue;
       const toward = ((g.x - cx) * ux + (g.y - cy) * uy) / (d || 1);
       if (d > 1 && toward <= 0) continue;
-      const I = g.a * Math.pow(1 - d / g.rad, 1.6) * (0.35 + 0.65 * (d > 1 ? toward : 1)) * this._lightGain;
+      const I = g.a * Math.pow(1 - d / R, reach > 1 ? 1.3 : 1.6) * (0.35 + 0.65 * (d > 1 ? toward : 1)) * this._lightGain;
       if (I < 0.02) continue;
       const id = `lf-${this.uid}-${this._lightDefs.length}`;
-      const [sx, sy] = v.proj(cx, cy, z0 + (z1 - z0) * 0.72);
-      const r = Math.max(30, g.rad * 0.6);
+      // The brightest part of the face is level with the lamp (or at its top edge if the lamp is higher).
+      const zl = g.z ? Math.max(z0, Math.min(z1, g.z * 0.8)) : z0 + (z1 - z0) * 0.72;
+      const [sx, sy] = v.proj(cx, cy, zl);
+      const r = Math.max(30, R * 0.65);
       this._lightDefs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}">
         <stop offset="0" stop-color="${g.col}" stop-opacity="${Math.min(0.9, I).toFixed(3)}"/>
         <stop offset="0.6" stop-color="${g.col}" stop-opacity="${Math.min(0.9, I * 0.35).toFixed(3)}"/>
@@ -2724,7 +2744,8 @@ class Renderer {
     const pitDefs = [];
     // Lamps that light walls and furniture (same radius and strength as the floor glow).
     const gs = c3.glow_strength === undefined ? 1 : Number(c3.glow_strength);
-    this._lightDefs = [];
+    // A wide blur for light cones, so they read as light in the air, not as a funnel.
+    this._lightDefs = [`<filter id="cb-${this.uid}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="${v.persp ? 4.5 : 3.5}"/></filter>`];
     this._lightGain = night ? 1 : 0.55;
     this._lightBlend = night ? "screen" : "normal";
     this._lamps = c3.light_3d === false ? [] : this.glowSources().map((g, gi) => {
@@ -2756,7 +2777,7 @@ class Renderer {
       if (s.kind === "glass") {
         const sill = v.wallH * 0.32;
         svg = this.prism(foot, 0, sill, wallCol) + this.prism(foot, sill, v.wallH, glassCol, { sideExtra: 'fill-opacity="0.45"', topExtra: 'fill-opacity="0.6"' });
-      } else svg = this.prism(foot, 0, v.wallH, wallCol);
+      } else svg = this.prism(foot, 0, v.wallH, wallCol, { wall: true });
       cast.push(shadowOf(foot, s.kind === "glass" ? v.wallH * 0.45 : v.wallH));
       if (sun && s.kind === "glass") sunPatches.push(this.sunPatch(s, th, sun, sd));
       items.push({ d: v.depth((ax + bx) / 2, (ay + by) / 2), foot, z: v.wallH, svg });
@@ -3117,7 +3138,12 @@ class Renderer {
     let base;
     if (open) base = on ? grad([[0, "#ffffff"], [0.3, paler(rgb, 0.65)], [1, hexMix(fin, "#000000", 0.35)]], 0.5, 0.5) : grad([[0, "#5a4a3a"], [1, "#221c16"]], 0.5, 0.5);
     else if (translucent && on) base = grad([[0, "#ffffff"], [0.5, hexMix(hexMix(lhex, "#ffffff", 0.8), fin, 0.15)], [1, hexMix(hexMix(lhex, "#ffffff", 0.45), fin, 0.3)]], 0.45, 0.42);
-    else base = grad([[0, hexMix(fin, "#ffffff", 0.45)], [0.55, fin], [1, hexMix(fin, "#000000", 0.4)]]);
+    else {
+      // The outside of a shade is lit by the room, not by its own bulb: in a dark room it is dim.
+      const amb = this.mode() === "night" ? 0.42 : 0.08;
+      const f2 = hexMix(fin, "#000000", amb);
+      base = grad([[0, hexMix(f2, "#ffffff", 0.35)], [0.55, f2], [1, hexMix(f2, "#000000", 0.4)]]);
+    }
     let svg = `<polygon points="${P(sil)}" fill="${base}"/>`;
     // A bulb glowing between the fibres or slats.
     if (open) {
@@ -3156,9 +3182,51 @@ class Renderer {
     if (shade === "smooth" || shade === "opal") {
       svg += `<ellipse cx="${(cx - sR * 0.32).toFixed(1)}" cy="${(cy - sR * 0.36).toFixed(1)}" rx="${(sR * 0.3).toFixed(1)}" ry="${(sR * 0.16).toFixed(1)}" transform="rotate(-30 ${(cx - sR * 0.32).toFixed(1)} ${(cy - sR * 0.36).toFixed(1)})" fill="#fff" fill-opacity="${on ? 0.3 : 0.5}"/>`;
     }
-    // The open rim at the bottom: dark, or bright where the light leaves the shade.
+    // Light spilling out under the shade warms its lower edge.
+    if (on && !translucent) {
+      const [bx, by] = proj(x, y, z0);
+      const [tx, ty] = proj(x, y, z1);
+      if (Math.hypot(tx - bx, ty - by) < sR * 0.6) {
+        // Seen from above: the light shows as a warm edge all round the shade.
+        svg += `<polygon points="${P(sil)}" fill="${grad([[0, "#000", 0], [0.72, paler(rgb, 0.4), 0], [0.93, paler(rgb, 0.5), 0.4], [1, paler(rgb, 0.5), 0.2]], 0.5, 0.5)}"/>`;
+      } else {
+        const gid = `${id}-u`;
+        defs.push(`<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}">
+          <stop offset="0" stop-color="${paler(rgb, 0.5)}" stop-opacity="0.6"/><stop offset="0.35" stop-color="${paler(rgb, 0.3)}" stop-opacity="0.18"/><stop offset="1" stop-color="${paler(rgb, 0.3)}" stop-opacity="0"/></linearGradient>`);
+        svg += `<polygon points="${P(sil)}" fill="url(#${gid})"/>`;
+      }
+    }
+    // The open rim at the bottom: a thin edge, glowing where the light leaves the shade.
+    // Seen from the side only its near half shows; the far half is behind the shade.
     if (shape === "dome" || shape === "drum") {
-      svg += `<polygon points="${P(ring(0))}" fill="none" stroke="${on ? paler(rgb, 0.55) : dark}" stroke-width="${on ? 1.6 : 0.9}" stroke-opacity="${on ? 0.95 : 0.6}"/>`;
+      const [bx, by] = proj(x, y, z0);
+      const [tx, ty] = proj(x, y, z1);
+      const dl = Math.hypot(tx - bx, ty - by);
+      const r0 = ring(0);
+      const r0b = ring(0, 0.93);
+      const near = (pts) => {
+        if (dl < sR * 0.12) return [pts.concat([pts[0]])];
+        // Points on the far side of the rim are hidden; cut the ring into visible runs.
+        const vis = pts.map(([px, py]) => ((px - bx) * (tx - bx) + (py - by) * (ty - by)) / dl <= sR * 0.05);
+        const start = vis.findIndex((v2, k) => !v2 && vis[(k + 1) % vis.length]);
+        if (start < 0) return vis.every(Boolean) ? [pts.concat([pts[0]])] : [];
+        const runs = [];
+        let cur = [];
+        for (let k = 1; k <= pts.length; k++) {
+          const j = (start + k) % pts.length;
+          if (vis[j]) cur.push(pts[j]);
+          else if (cur.length) {
+            runs.push(cur);
+            cur = [];
+          }
+        }
+        if (cur.length) runs.push(cur);
+        return runs;
+      };
+      const line = (pts, attrs) => near(pts).map((run) => `<polyline points="${P(run)}" fill="none" stroke-linecap="round" ${attrs}/>`).join("");
+      if (on) svg += line(r0, `stroke="${paler(rgb, 0.4)}" stroke-width="${Math.max(2.5, sR * 0.14).toFixed(1)}" stroke-opacity="0.45" filter="url(#ct-${this.uid})"`);
+      svg += line(r0, `stroke="${on ? paler(rgb, 0.7) : hexMix(fin, "#ffffff", 0.2)}" stroke-width="${on ? 1.5 : 1.1}" stroke-opacity="${on ? 1 : 0.7}"`)
+        + line(r0b, `stroke="${dark}" stroke-width="0.8" stroke-opacity="0.5"`);
     }
     svg += `<polygon points="${P(sil)}" fill="none" stroke="${dark}" stroke-width="0.7" stroke-opacity="0.55"/>`;
     return svg;
@@ -3229,7 +3297,7 @@ class Renderer {
   }
 
   /** A soft cone of light in 3D, from a ring at zA to a ring at zB, fading towards zB. */
-  cone3d(x, y, zA, rA, zB, rB, col, a) {
+  cone3d(x, y, zA, rA, zB, rB, col, a, soft = false) {
     const v = this.view3d();
     const pts = [];
     for (let k = 0; k < 18; k++) {
@@ -3240,8 +3308,9 @@ class Renderer {
     const [ax, ay] = v.proj(x, y, zA);
     const [bx, by] = v.proj(x, y, zB);
     const id = `lc-${this.uid}-${this._lightDefs.length}`;
-    const stops = `<stop offset="0" stop-color="${col}" stop-opacity="${Math.min(0.9, a).toFixed(3)}"/>
-      <stop offset="0.55" stop-color="${col}" stop-opacity="${(a * 0.38).toFixed(3)}"/><stop offset="1" stop-color="${col}" stop-opacity="${(a * 0.06).toFixed(3)}"/>`;
+    // Light thins out with distance from the lamp: fast at first, then slowly.
+    const stops = [[0, 1], [0.12, 0.72], [0.35, 0.4], [0.65, 0.18], [1, 0.05]]
+      .map(([o, m]) => `<stop offset="${o}" stop-color="${col}" stop-opacity="${Math.min(0.9, a * m).toFixed(3)}"/>`).join("");
     if (Math.hypot(bx - ax, by - ay) < 3) {
       // Seen straight along the beam: a round pool instead of a cone.
       const R = Math.max(...hp.map(([px, py]) => Math.hypot(px - ax, py - ay)));
@@ -3249,7 +3318,7 @@ class Renderer {
     } else {
       this._lightDefs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}">${stops}</linearGradient>`);
     }
-    return `<polygon points="${hp.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="url(#${id})" filter="url(#ct-${this.uid})" style="mix-blend-mode:${this._lightBlend}"/>`;
+    return `<polygon points="${hp.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="url(#${id})" filter="url(#${soft ? "cb" : "ct"}-${this.uid})" style="mix-blend-mode:${this._lightBlend}"/>`;
   }
 
   /** A round glow on screen around a point in 3D (the light right at a bulb or shade). */
@@ -3270,14 +3339,31 @@ class Renderer {
     const night = this.mode() === "night";
     const col = `rgb(${L.rgb.join(",")})`;
     const a = (0.2 + 0.45 * L.level) * (night ? 1 : 0.7);
-    const floorZ = f.type === "table_lamp" ? this.lampBase(f) : f.type === "nightstand" ? (FURNITURE.nightstand.z || 48) : 0;
     let back = "";
     let front = "";
+    const v = this.view3d();
     for (const hd of heads) {
       const { x, y, z0, z1, r, beam } = hd;
+      // The beam ends on what is under the lamp: a table top, a nightstand or the floor.
+      const floorZ = f.type === "table_lamp" ? this.lampBase(f) : f.type === "nightstand" ? (FURNITURE.nightstand.z || 48) : this.surfaceUnder(x, y, z0);
       const rB = { wide: 78, narrow: 22, down: Math.max(40, r * 2.2), all: 62, updown: Math.max(26, r * 2.4) }[beam] || 40;
-      back += this.cone3d(x, y, z0, Math.max(2, r * (beam === "narrow" ? 0.6 : 0.9)), floorZ, rB, col, a * (beam === "narrow" ? 1.15 : beam === "all" ? 0.7 : 1));
-      if (beam === "updown" || beam === "all") front += this.cone3d(x, y, z1, r * 0.85, z1 + (beam === "all" ? 40 : 55), r * 2.6, col, a * 0.65);
+      const rA = Math.max(2, r * (beam === "narrow" ? 0.6 : 0.9));
+      const k = beam === "narrow" ? 1.15 : beam === "all" ? 0.7 : 1;
+      // Two layers: a faint wide one for the air around the beam, a brighter core.
+      back += this.cone3d(x, y, z0, rA * 1.1, floorZ, rB * 1.3, col, a * k * 0.35, true)
+        + this.cone3d(x, y, z0, rA * 0.85, floorZ, rB * 0.8, col, a * k * 0.75, true);
+      // Where the beam lands: a bright spot with a soft edge.
+      const [sx, sy] = v.proj(x, y, floorZ);
+      const [ex, ey] = v.proj(x + rB * 0.75, y, floorZ);
+      const [fx, fy] = v.proj(x, y + rB * 0.75, floorZ);
+      const sid = `ls-${this.uid}-${this._lightDefs.length}`;
+      this._lightDefs.push(`<radialGradient id="${sid}"><stop offset="0" stop-color="${paler(L.rgb, 0.6)}" stop-opacity="${Math.min(0.85, a * k * 1.3).toFixed(3)}"/>
+        <stop offset="0.55" stop-color="${col}" stop-opacity="${(a * k * 0.5).toFixed(3)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`);
+      const rx = Math.hypot(ex - sx, ey - sy);
+      const ry = Math.hypot(fx - sx, fy - sy);
+      const ang = (Math.atan2(ey - sy, ex - sx) * 180) / Math.PI;
+      back += `<ellipse cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${ang.toFixed(1)} ${sx.toFixed(1)} ${sy.toFixed(1)})" fill="url(#${sid})" style="mix-blend-mode:${this._lightBlend}"/>`;
+      if (beam === "updown" || beam === "all") front += this.cone3d(x, y, z1, r * 0.85, z1 + (beam === "all" ? 40 : 55), r * 2.6, col, a * 0.65, true);
       // The glow right at the lamp: around a globe or lamp shade, but under a shade that only lights downwards.
       const halo = this.halo3d(x, y, beam === "updown" || beam === "all" ? (z0 + z1) / 2 : z0, Math.max(10, r * (beam === "narrow" ? 2.2 : 1.6)), L.rgb, a * 1.6);
       if (beam === "updown" || beam === "all") front += halo;
@@ -3300,12 +3386,14 @@ class Renderer {
     const body = (hd, shape) => this.shadeBody(proj, hd.x, hd.y, hd.z0, hd.z1, hd.r, shape, shade, fin, L, defs);
     const metal = { top: fin, side: hexMix(fin, "#000000", 0.15), side2: hexMix(fin, "#000000", 0.35), edge: "none" };
     const lens = on ? { top: fin, side: paler(L.rgb, 0.5), side2: paler(L.rgb, 0.35), edge: "none" } : metal;
-    const cordC = "#1e1e20";
+    const cordC = this.mode() === "night" ? "#55555c" : "#2a2a2e";
     const cord = (x, y, z0, z1) => {
       const [ax, ay] = v.proj(x, y, z0);
       const [bx, by] = v.proj(x, y, z1);
-      return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${cordC}" stroke-width="1.1"/>`;
+      return `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${cordC}" stroke-width="1.4" stroke-linecap="round"/>`;
     };
+    // A small ceiling cup where a pendant's cord meets the ceiling.
+    const canopy = (x, y) => this.prism(this.circ(x, y, 5, 12), ceil - 2.5, ceil, { top: hexMix(fin, "#000000", 0.2), side: fin, side2: hexMix(fin, "#000000", 0.35), edge: "none" }, { noLight: true });
     const { back, front } = this.lampBeams3d(f, L, heads);
     let mid = "";
     const O = { noLight: true };
@@ -3327,7 +3415,7 @@ class Renderer {
         const zr = Math.max(...heads.map((hd) => hd.z1)) + 8;
         const ends = [[3, h / 2], [w - 3, h / 2]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
         const [a1, b1] = [v.proj(...ends[0], zr), v.proj(...ends[1], zr)];
-        mid += ends.map(([ex, ey]) => cord(ex, ey, zr, ceil)).join("")
+        mid += ends.map(([ex, ey]) => canopy(ex, ey) + cord(ex, ey, zr, ceil)).join("")
           + `<line x1="${a1[0].toFixed(1)}" y1="${a1[1].toFixed(1)}" x2="${b1[0].toFixed(1)}" y2="${b1[1].toFixed(1)}" stroke="${cordC}" stroke-width="2.4" stroke-linecap="round"/>`;
         for (const hd of [...heads].sort((p1, p2) => v.depth(p1.x, p1.y) - v.depth(p2.x, p2.y))) mid += cord(hd.x, hd.y, hd.z1, zr) + body(hd, pendantShape(f));
         break;
@@ -3339,7 +3427,7 @@ class Renderer {
           const [cx, cy] = furnitureLocalToWorld(f, w, h, w / 2, h / 2);
           mid += this.prism(this.circ(cx, cy, 6, 10), ceil - 3, ceil, { top: cordC, side: cordC, side2: "#000", edge: "none" }, O);
         }
-        for (const hd of [...heads].sort((p1, p2) => p1.z1 - p2.z1)) mid += cord(hd.x, hd.y, hd.z1, ceil) + body(hd, pendantShape(f));
+        for (const hd of [...heads].sort((p1, p2) => p1.z1 - p2.z1)) mid += (f.type === "pendant_cluster" ? "" : canopy(hd.x, hd.y)) + cord(hd.x, hd.y, hd.z1, ceil) + body(hd, pendantShape(f));
         break;
       case "floor_lamp":
       case "table_lamp": {
