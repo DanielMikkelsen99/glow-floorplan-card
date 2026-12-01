@@ -349,6 +349,36 @@ floors:
 
 The card always opens on `default_floor` (pick it with **★ Standard** in the editor); add `remember_floor: true` to reopen the floor that was used last instead. With more than one floor the card shows floor buttons above the plan; a dot shows lights (yellow) or motion (blue) on another floor. In the editor, pick a floor, rename it, move it left/right, add or delete floors. A single plan without `floors` keeps working unchanged.
 
+### Outside: wall lamps, garage door, cars and blinds
+
+- **Outdoor wall lamps** (`wall_updown`, `wall_lantern`): place them against the outside of a wall, back to the wall. With a `light` they light the ground in front of the house (never inside it) and wash the wall up and down (op/ned) or down (lantern). Tap toggles, hold for details. `mount` sets the height on the wall.
+- **Garage door**: a door of `type: garage` in a wall, with `entity: cover.garageport` (or a switch). It shows how far it is open (`current_position`), the open part lying under the ceiling inside. Tap opens/closes, hold for details.
+- **Cars** (`car_sedan`, `car_wagon`, `car_suv`) with `color` (`white`, `black`, `silver`, `grey`, `blue`, `red`, `green`, `sand`). `entity` (device_tracker, person or binary_sensor) shows the car when it is home and a dashed parking space when it is away; `charging` lights the charge port green while it charges.
+- **Blinds** on windows: `blind: roller` or `blind: venetian` with `cover: cover.xxx`. They show how far they are down (`current_position`, venetian slats also `current_tilt_position`) and the sunlight through the window shrinks or dims with them.
+
+```yaml
+doors:
+  - type: garage
+    line: [540, 400, 720, 400]
+    entity: cover.garageport
+  - type: window
+    line: [180, 400, 280, 400]
+    blind: roller
+    cover: cover.stue_rullegardin
+furniture:
+  - type: wall_lantern
+    x: 452
+    y: 412
+    light: light.hoveddor
+  - type: car_suv
+    x: 560
+    y: 470
+    rotation: 90
+    color: blue
+    entity: device_tracker.bil
+    charging: binary_sensor.bil_lader
+```
+
 ### Build a floor from your vacuum map
 
 With [Glow Vacuum Map](https://github.com/DanielMikkelsen99/glow-vacuum-map) installed, an empty floor in the editor shows **Byg etagen fra støvsugerkort**: it builds the floor's rooms from the rooms on your robot vacuum's map, in real size (1 unit = 12 mm), so furniture fits. Where the map's room frames overlap, the smallest room gets the area and bigger rooms become L shapes, so nothing overlaps. Pick a turn (0/90/180/270°) and mirror to match your own drawing; the canvas grows when the home does not fit. As long as the floor holds only the built rooms, **Byg igen** rebuilds it with another turn. The rooms keep the vacuum's names (and a `vacuum_room` id), so the robot's live position finds them straight away; adjust the walls under **Rum** afterwards.

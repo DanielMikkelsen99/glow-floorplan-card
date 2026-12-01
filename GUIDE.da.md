@@ -157,6 +157,13 @@ Alle andre møbler kan få en **LED-strimmel i bunden**: skriv lys-enheden i **L
 
 Fjernsynets lys flimrer en smule, mens det er tændt, som om noget afspilles.
 
+### Udelamper, garageport, biler og gardiner
+
+- **Udelamper** (*Udelampe – op/ned* og *Udelampe – lanterne* under *Ude & biler*): sæt dem på ydersiden af en væg med ryggen mod muren. Med en lys-enhed lyser de jorden foran huset op og muren op/ned. Tryk tænder/slukker.
+- **Garageport**: vælg *Garageport* som type på en dør og skriv portens enhed (cover eller switch). Kortet viser, hvor åben porten er; tryk åbner/lukker.
+- **Biler**: sedan, stationcar og elbil-SUV med farvevalg. *Hjemme/væk* (device_tracker, person eller binary_sensor) viser bilen, når den er hjemme, ellers en stiplet p-plads. *Lader* får ladestikket til at lyse grønt.
+- **Gardiner** på vinduer: vælg *Rullegardin* eller *Persienne* og skriv gardinets enhed. Kortet viser, hvor langt det er trukket ned (og persiennens vinkel), og solindfaldet gennem vinduet bliver mindre tilsvarende.
+
 ### Byg en etage fra støvsugerkortet
 
 Har du **Glow Vacuum Map**, viser en tom etage i editoren **Byg etagen fra støvsugerkort**. Rummene bygges i rigtig størrelse ud fra støvsugerens rum (1 enhed = 12 mm), så møblerne passer. Hvor rummenes rammer overlapper, får det mindste rum pladsen, og større rum bliver L-formede. Vælg drejning og evt. spejlvending, så det vender som din tegning; lærredet vokser, hvis huset ikke kan være der. Så længe etagen kun har de byggede rum, kan du trykke **Byg igen** med en anden drejning. Rummene beholder støvsugerens navne, så robotten straks findes på kortet. Ret væggene til under **Rum** bagefter.
