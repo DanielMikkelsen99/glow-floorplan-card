@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.17.0";
+const VERSION = "1.18.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -357,7 +357,7 @@ function normalizeFloor(f) {
     .filter(Boolean);
   c.doors = (Array.isArray(c.doors) ? c.doors : [])
     .filter((d) => d && Array.isArray(d.line))
-    .map((d) => ({ ...d, type: d.type === "window" ? "window" : "door", line: d.line.map(Number) }));
+    .map((d) => ({ ...d, type: d.type === "window" || d.type === "garage" ? d.type : "door", line: d.line.map(Number) }));
   c.furniture = (Array.isArray(c.furniture) ? c.furniture : [])
     .filter((f) => f && f.type)
     .map((f) => ({ ...f, x: Number(f.x) || 0, y: Number(f.y) || 0 }));
@@ -433,6 +433,13 @@ const FURNITURE = {
   pendant_globe: { name: "Pendel – kugle", w: 34, h: 34, z: 0, lamp: "hang", beam: "all" },
   pendant_cluster: { name: "Pendel – klynge", w: 90, h: 36, z: 0, lamp: "hang", beam: "down" },
   pendant_bar: { name: "Pendel – stang", w: 140, h: 30, z: 0, lamp: "hang", beam: "down" },
+  // Outdoor lamps on the outside of a wall: the back (y = 0) against the wall, the front facing out.
+  wall_updown: { name: "Udelampe – op/ned", w: 14, h: 12, z: 0, lamp: "wall", beam: "updown" },
+  wall_lantern: { name: "Udelampe – lanterne", w: 16, h: 14, z: 0, lamp: "wall", beam: "down" },
+  // Cars, front towards +x. `entity` (home/away), `charging`, `color`.
+  car_sedan: { name: "Bil – sedan", w: 400, h: 150, z: 70, car: "sedan" },
+  car_wagon: { name: "Bil – stationcar", w: 410, h: 152, z: 72, car: "wagon" },
+  car_suv: { name: "Bil – elbil-SUV", w: 390, h: 156, z: 84, car: "suv" },
   table_lamp: { name: "Bordlampe", w: 26, h: 26, z: 32, lamp: "table", beam: "updown" },
 };
 
@@ -444,6 +451,7 @@ const FURNITURE_GROUPS = [
   ["Køkken & spisestue", ["kitchen_counter", "counter", "kitchen_island", "fridge", "bar_stool", "dining_table", "bench"]],
   ["Bad & bryggers", ["toilet", "shower", "shower_cabin", "bathtub", "sink", "washbasin", "washing_machine", "dryer"]],
   ["Kontor & andet", ["desk", "desk_simple", "office_chair", "stairs", "stairs_down"]],
+  ["Ude & biler", ["wall_updown", "wall_lantern", "car_sedan", "car_wagon", "car_suv"]],
 ];
 
 /** Pieces that usually stand against a wall: their LED strip lights only the front. */
@@ -479,6 +487,58 @@ function pendantShape(f) {
   if (f.type === "pendant_globe") return "globe";
   if (f.type === "pendant_dome") return "dome";
   return ["opal", "paper", "slats"].includes(lampShade(f)) ? "globe" : "dome";
+}
+
+/** Car paint colours (`color`): [name in the editor, colour]. */
+const CAR_COLORS = {
+  white: ["Hvid", "#e9eaec"], black: ["Sort", "#1f2124"], silver: ["Sølv", "#b8bdc4"], grey: ["Grå", "#6b7179"],
+  blue: ["Blå", "#2f5d9a"], red: ["Rød", "#a8262b"], green: ["Grøn", "#3c6b4a"], sand: ["Sand", "#c8b89a"],
+};
+
+/** How far a cover (garage door, blind) is closed (0..1) and how open its slats are (0..1). */
+function coverInfo(s) {
+  if (!s) return { closed: 0, tilt: 1, moving: false };
+  const a = s.attributes || {};
+  const pos = Number(a.current_position);
+  const closed = a.current_position !== undefined && !isNaN(pos) ? 1 - pos / 100 : ["closed", "closing", "off"].includes(s.state) ? 1 : 0;
+  const tl = Number(a.current_tilt_position);
+  const tilt = a.current_tilt_position !== undefined && !isNaN(tl) ? tl / 100 : 1;
+  const cl = (v) => Math.max(0, Math.min(1, v));
+  return { closed: cl(closed), tilt: cl(tilt), moving: ["opening", "closing"].includes(s.state) };
+}
+
+/** Is a car home? From a device_tracker / person (home), binary_sensor (on) or anything else (present unless away). */
+function carHome(s) {
+  if (!s || ["unavailable", "unknown"].includes(s.state)) return true;
+  const dom = domainOf(s.entity_id || "");
+  if (dom === "binary_sensor" || dom === "input_boolean") return s.state === "on";
+  return !["not_home", "away", "off"].includes(s.state);
+}
+
+/** Is a car charging? From a binary_sensor (on) or a sensor/select saying charging. */
+function carCharging(s) {
+  return !!s && (s.state === "on" || /charg|lader|lade/i.test(s.state) && !/not|ikke|dis|complete|full/i.test(s.state));
+}
+
+/** The 3D parts of a car (front towards +x), as furniture3dParts boxes. */
+function carParts(kind, w, h) {
+  const suv = kind === "suv";
+  const b0 = suv ? 12 : 8;
+  const b1 = suv ? 52 : 40;
+  const g1 = suv ? 80 : kind === "wagon" ? 68 : 66;
+  const cab = kind === "wagon" ? [0.05, 0.7] : suv ? [0.09, 0.74] : [0.27, 0.72];
+  const roof = kind === "wagon" ? [0.07, 0.65] : suv ? [0.12, 0.7] : [0.33, 0.65];
+  const wr = suv ? 30 : 24;
+  const parts = [
+    [4, 4, w - 4, h - 4, b0, b1, "car"],
+    [w * cab[0], 10, w * cab[1], h - 10, b1, g1, "carglass"],
+    [w * roof[0], 13, w * roof[1], h - 13, g1, g1 + 4, "car"],
+    [w - 3, 14, w, 38, b1 - 12, b1 - 4, "headl"], [w - 3, h - 38, w, h - 14, b1 - 12, b1 - 4, "headl"],
+    [0, 12, 3, 40, b1 - 10, b1 - 3, "taill"], [0, h - 40, 3, h - 12, b1 - 10, b1 - 3, "taill"],
+  ];
+  for (const fx of [0.14, 0.74]) for (const [y0, y1] of [[0, 8], [h - 8, h]]) parts.push([w * fx, y0, w * fx + wr * 2.1, y1, 0, wr, "tyre"]);
+  if (suv) parts.push([w * 0.16, 18, w * 0.66, 22, g1 + 4, g1 + 7, "tyre"], [w * 0.16, h - 22, w * 0.66, h - 18, g1 + 4, g1 + 7, "tyre"]);
+  return parts;
 }
 
 /** A hex colour mixed towards another hex colour by k. */
@@ -541,6 +601,11 @@ function lampHeads(f, w, h, ceil, base = 0) {
       return [{ lx: w / 2, ly: h / 2, z0: base + 16, z1: base + 32, r: m * 0.42, beam }];
     case "nightstand":
       return [{ lx: w / 2, ly: h / 2, z0: (spec.z || 48) + 16, z1: (spec.z || 48) + 30, r: 9, beam: "updown" }];
+    case "wall_updown":
+      // `base` is the mounting height on the wall.
+      return [{ lx: w / 2, ly: h * 0.55, z0: base - 7, z1: base + 7, r: Math.min(w, h) * 0.4, beam }];
+    case "wall_lantern":
+      return [{ lx: w / 2, ly: h * 0.55, z0: base - 9, z1: base + 6, r: Math.min(w, h) * 0.4, beam }];
     default:
       return [];
   }
@@ -586,6 +651,11 @@ function partColors(kind, q) {
     case "glass": return { top: q.glass[0], side: q.glass[1], side2: q.glass[2], edge: q.glass[3], glass: true };
     case "steel": return { top: q.metal, side: q.metal, side2: q.leg, edge: "none" };
     case "water": return { top: q.water[0], side: q.water[1], side2: q.water[2], edge: "none" };
+    case "car": return q.car || { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
+    case "carglass": return { top: "#2b3442", side: "#3a4658", side2: "#1f2733", edge: "none" };
+    case "tyre": return { top: "#1b1c1f", side: "#25262a", side2: "#141518", edge: "none" };
+    case "headl": return q.carOn ? { top: "#fff6d8", side: "#fff6d8", side2: "#f3e6b8", edge: "none" } : { top: "#d8dde4", side: "#c9ced6", side2: "#aab0b9", edge: "none" };
+    case "taill": return { top: "#7a1a1e", side: "#a3242a", side2: "#6b1418", edge: "none" };
     case "lit": return q.lit ? { top: q.lit.top, side: q.lit.side, side2: q.lit.side2, edge: "none" } : { top: q.linen, side: q.linenSide, side2: q.linenSide2, edge: q.line };
     case "book0": case "book1": case "book2": case "book3": case "book4": {
       const c = q.book[Number(kind.slice(4))];
@@ -1583,6 +1653,7 @@ class Renderer {
 
   /** Top of the furniture a table lamp stands on (0 on the floor). */
   lampBase(f) {
+    if ((FURNITURE[f.type] || {}).lamp === "wall") return Number(f.mount) > 0 ? Number(f.mount) : this.wallH() * 0.72;
     if (f.type !== "table_lamp") return 0;
     const [w, h] = furnitureSize(f);
     const [cx, cy] = furnitureLocalToWorld(f, w, h, w / 2, h / 2);
@@ -1594,6 +1665,12 @@ class Renderer {
       if (pointInPolygon(cx, cy, furnitureCorners(o, ow, oh))) top = Math.max(top, os.z);
     }
     return top;
+  }
+
+  /** Wall height in plan units, as the 3D views draw it. */
+  wallH() {
+    const wh = Number((this.c.view_3d || {}).wall_height);
+    return wh > 0 ? wh : 70;
   }
 
   /** Top of the highest furniture under (x, y) and below height zMax (0 = the floor). */
@@ -1654,9 +1731,19 @@ class Renderer {
       const L = this.pieceLight(f);
       if (!L || !L.on) continue;
       const heads = this.lampHeadsWorld(f);
+      // Outdoor wall lamps light the ground in front of the wall, away from the house.
+      let outward = null;
+      if ((FURNITURE[f.type] || {}).lamp === "wall") {
+        const [fw, fh] = furnitureSize(f);
+        const [ax, ay] = furnitureLocalToWorld(f, fw, fh, fw / 2, 0);
+        const [bx, by] = furnitureLocalToWorld(f, fw, fh, fw / 2, fh);
+        const l2 = Math.hypot(bx - ax, by - ay) || 1;
+        outward = [(bx - ax) / l2, (by - ay) / l2];
+      }
       heads.forEach((hd) => {
         out.push({
-          x: hd.x, y: hd.y, rgb: L.rgb, level: L.level * (heads.length > 1 ? 0.8 : 1), room: this.roomOf(hd.x, hd.y),
+          out: outward,
+          x: hd.x, y: hd.y, rgb: L.rgb, level: L.level * (heads.length > 1 ? 0.8 : 1), room: outward ? null : this.roomOf(hd.x, hd.y),
           z: Math.max(40, hd.z0), radK: (BEAM_RADIUS[hd.beam] || 1) * (heads.length > 2 ? 0.85 : 1), hard: hd.beam === "narrow",
         });
       });
@@ -1779,6 +1866,14 @@ class Renderer {
         return;
       }
       if (f.type === "nightstand" && L && L.on && !this.is3d) out.lamps.push(`<g transform="${t}">${this.lamp2d(f, w, h, q, L)}</g>`);
+      if (fspec.car) {
+        if (!this.edit && (f.entity || f.charging) && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
+        if (this.is3d) return;
+        const home = this.carPresent(f);
+        if (home && shade) out.shadows.push(`<g transform="translate(6 8)"><g transform="${t}"><rect width="${w}" height="${h}" rx="${h * 0.3}"/></g></g>`);
+        out.furniture.push(`<g transform="${t}">${this.car2d(f, w, h, q, home)}</g>`);
+        return;
+      }
       if (fspec.flat) {
         // Rugs lie flat on the floor in both views, under everything else.
         (this.is3d ? out.furnitureFloor : out.rugs).push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
@@ -1861,6 +1956,22 @@ class Renderer {
         }
         out.glow.push(`<g class="glow" clip-path="url(#cp-${u}-${ri})" style="mix-blend-mode:${night ? "screen" : "normal"}">
           <circle cx="${g.x}" cy="${g.y}" r="${rad.toFixed(1)}" fill="url(#g-${u}-${gi})"${mask}/></g>`);
+      } else if (g.out) {
+        // An outdoor wall lamp: a pool on the ground in front of the wall, never inside the house.
+        const rad = (c.outdoor_glow_radius || 70) * (1.3 + 0.9 * g.level);
+        const gx = g.x + g.out[0] * rad * 0.42;
+        const gy = g.y + g.out[1] * rad * 0.42;
+        if (!out._houseMask) {
+          out._houseMask = true;
+          const [W, H] = c.size;
+          out.defs.push(`<mask id="hm-${u}" maskUnits="userSpaceOnUse" x="-2000" y="-2000" width="${W + 4000}" height="${H + 4000}">
+            <rect x="-2000" y="-2000" width="${W + 4000}" height="${H + 4000}" fill="#fff"/>${c.rooms.filter((r) => r.points.length > 2).map((r) => `<polygon points="${r.points.map((q2) => q2.join(",")).join(" ")}" fill="#000"/>`).join("")}</mask>`);
+        }
+        out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="${rad.toFixed(1)}">
+          <stop offset="0" stop-color="${mix(0.5)}" stop-opacity="${Math.min(1, a * (night ? 1.1 : 0.5)).toFixed(3)}"/>
+          <stop offset="0.35" stop-color="${col}" stop-opacity="${(a * (night ? 0.55 : 0.25)).toFixed(3)}"/>
+          <stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`);
+        out.glow.push(`<g class="glow" mask="url(#hm-${u})" style="mix-blend-mode:${night ? "screen" : "normal"}"><circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="${rad.toFixed(1)}" fill="url(#g-${u}-${gi})"/></g>`);
       } else {
         const rad = c.outdoor_glow_radius || 70;
         out.defs.push(`<radialGradient id="g-${u}-${gi}" gradientUnits="userSpaceOnUse" cx="${g.x}" cy="${g.y}" r="${rad}">
@@ -1911,7 +2022,7 @@ class Renderer {
     [out.doorBack, out.doorFront] = this.doorsSvg(p);
     if (!this.edit) {
       c.doors.forEach((d, i) => {
-        if (!d.sensor) return;
+        if (!d.sensor && !(d.type === "garage" && d.entity) && !d.cover) return;
         const [x1, y1, x2, y2] = d.line;
         out.hits.push(`<circle class="room-hit" data-door="${i}" cx="${(x1 + x2) / 2}" cy="${(y1 + y2) / 2}" r="${Math.max(24, Math.hypot(x2 - x1, y2 - y1) / 2)}" fill="transparent"/>`);
       });
@@ -2011,6 +2122,11 @@ class Renderer {
     };
     const pts = [];
     this.c.rooms.forEach((r) => r.points.forEach(([x, y]) => pts.push(proj(x, y, 0), proj(x, y, wallH))));
+    // Things outside the house (cars in the drive, lamps on the outer walls) stay in view.
+    this.c.furniture.forEach((f) => {
+      const [w, h, spec] = furnitureSize(f);
+      furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(proj(x, y, Math.min(spec.z || 0, wallH))));
+    });
     this.c.devices.forEach((d) => pts.push(proj(d.x, d.y, 0)));
     if (!pts.length) pts.push([0, 0], [W, H]);
     const m = 40;
@@ -2676,14 +2792,30 @@ class Renderer {
     if (sun.toSun[0] * ix + sun.toSun[1] * iy >= 0) return ""; // the sun is on the room's side
     const v = this.view3d();
     const zs = v.wallH * 0.32;
-    const zt = v.wallH * 0.92;
+    let zt = v.wallH * 0.92;
+    // A blind on this window: a roller blind shortens the patch from the window top, slats dim it.
+    const win = this.c.doors.find((d) => {
+      if (d.type !== "window" || !d.cover) return false;
+      const [x1, y1, x2, y2] = d.line;
+      const dl = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const dist = Math.abs((mx - x1) * (y2 - y1) - (my - y1) * (x2 - x1)) / dl;
+      const tt = ((mx - x1) * (x2 - x1) + (my - y1) * (y2 - y1)) / (dl * dl);
+      return dist < (this.c.wall_width || 24) && tt > -0.05 && tt < 1.05;
+    });
+    let dim = 1;
+    if (win) {
+      const ci = coverInfo(this.st(win.cover));
+      if (win.blind === "venetian") dim = 1 - this.blindBlock(win);
+      else zt = zt - ci.closed * (zt - zs);
+      if (zt - zs < 1 || dim < 0.04) return "";
+    }
     const h = (s.thick || th) / 2;
     const a = [ax + ix * h, ay + iy * h];
     const b = [bx + ix * h, by + iy * h];
     const at = (p, z) => [p[0] + sd[0] * z, p[1] + sd[1] * z];
     const quad = [at(a, zs), at(b, zs), at(b, zt), at(a, zt)].map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ");
     const ri = this.c.rooms.indexOf(room);
-    const op = Math.min(0.75, 0.4 + Math.sin((sun.el * Math.PI) / 180) * 0.6);
+    const op = Math.min(0.75, 0.4 + Math.sin((sun.el * Math.PI) / 180) * 0.6) * dim;
     return `<polygon points="${quad}" clip-path="url(#cp-${this.uid}-${ri})" fill="#ffd46e" fill-opacity="${op.toFixed(2)}"/>`;
   }
 
@@ -2782,6 +2914,7 @@ class Renderer {
       if (sun && s.kind === "glass") sunPatches.push(this.sunPatch(s, th, sun, sd));
       items.push({ d: v.depth((ax + bx) / 2, (ay + by) / 2), foot, z: v.wallH, svg });
     }
+    items.push(...this.coverItems3d(t));
 
     const q = P.q;
     const furnCol = { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
@@ -2789,11 +2922,16 @@ class Renderer {
       const [w, h, spec] = furnitureSize(f);
       const z = spec.z;
       const [cx, cy] = [f.x + w / 2, f.y + h / 2];
+      if (spec.car) {
+        items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: this.carPresent(f) ? spec.z : 0, svg: this.car3d(f, w, h, q) });
+        if (this.carPresent(f)) cast.push(shadowOf(furnitureCorners(f, w, h), spec.z * 0.5));
+        return;
+      }
       if (spec.lamp) {
         const lp = this.lamp3d(f, w, h, spec, q);
         // Hanging and ceiling lamps cast no shadow of their own on the floor.
         if (spec.lamp === "floor") cast.push(shadowOf(this.circ(cx, cy, Math.min(w, h) * 0.3, 8), z * 0.6));
-        if (spec.lamp === "floor") items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: lp.z, svg: lp.svg });
+        if (spec.lamp === "floor" || spec.lamp === "wall") items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: lp.z, svg: lp.svg });
         else overhead.push({ d: v.depth(cx, cy), z: lp.z, svg: lp.svg });
         return;
       }
@@ -2974,11 +3112,16 @@ class Renderer {
       [[x1, y1], [x2, y2]].forEach(([jx, jy]) =>
         back.push(`<line x1="${jx - (nx * wallW) / 2}" y1="${jy - (ny * wallW) / 2}" x2="${jx + (nx * wallW) / 2}" y2="${jy + (ny * wallW) / 2}" stroke="${p.wall === "#ffffff" ? "#c9d0de" : p.wall}" stroke-width="3"/>`)
       );
+      if (d.type === "garage") {
+        front.push(this.garage2d(d, wallW, leafCol, openCol));
+        return;
+      }
       if (isWin) {
         // Glass: two thin parallel lines in the wall.
         const o = wallW / 5;
         front.push(`<line x1="${x1 + nx * o}" y1="${y1 + ny * o}" x2="${x2 + nx * o}" y2="${y2 + ny * o}" stroke="${glass}" stroke-width="2.5"/>`);
         front.push(`<line x1="${x1 - nx * o}" y1="${y1 - ny * o}" x2="${x2 - nx * o}" y2="${y2 - ny * o}" stroke="${glass}" stroke-width="2.5"/>`);
+        if (d.cover) front.push(this.blind2d(d, wallW));
         if (d.swing === 0) return; // fixed window
       }
       // One or two leaves. Each leaf: hinge h, closed tip c, open tip o.
@@ -3052,6 +3195,260 @@ class Renderer {
         return `<div class="dev${una}" data-dev="${i}" style="left:${left}%;top:${top}%;${size}" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}"><ha-icon icon="${esc(icon)}" style="color:${this.iconColor(d, s)}"></ha-icon></div>`;
       })
       .join("");
+  }
+
+  /* ---------- Garage doors and blinds ---------- */
+
+  /** The unit normal of a door's line pointing into the room (or garage) it belongs to. */
+  doorInside(d, wallW) {
+    const [x1, y1, x2, y2] = d.line;
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = -(y2 - y1) / L;
+    const ny = (x2 - x1) / L;
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    const off = wallW / 2 + 8;
+    if (this.roomOf(mx + nx * off, my + ny * off)) return [nx, ny];
+    if (this.roomOf(mx - nx * off, my - ny * off)) return [-nx, -ny];
+    return [nx, ny];
+  }
+
+  /** How much light a window's blind keeps out (0..1). */
+  blindBlock(d) {
+    if (!d || !d.cover) return 0;
+    const ci = coverInfo(this.st(d.cover));
+    return d.blind === "venetian" ? ci.closed * (0.25 + 0.75 * (1 - ci.tilt)) : ci.closed;
+  }
+
+  /** A garage door seen from above: the closed part as a bar in the wall, the open part as the panel under the ceiling. */
+  garage2d(d, wallW, leafCol, openCol) {
+    const [x1, y1, x2, y2] = d.line;
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / L;
+    const uy = (y2 - y1) / L;
+    const [ix, iy] = this.doorInside(d, wallW);
+    const ci = coverInfo(d.entity ? this.st(d.entity) : null);
+    const c = d.entity ? ci.closed : 1;
+    const col = c > 0.98 ? leafCol : openCol;
+    let svg = "";
+    // The open part of the door lies under the ceiling inside, on its rails.
+    if (c < 0.98) {
+      const depth = Math.min(L * 0.95, 260) * (1 - c);
+      const pts = [[x1, y1], [x2, y2], [x2 + ix * depth, y2 + iy * depth], [x1 + ix * depth, y1 + iy * depth]];
+      svg += `<polygon points="${pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="${openCol}" fill-opacity="0.1" stroke="${openCol}" stroke-width="2" stroke-dasharray="7 5"/>`;
+    }
+    const bw = wallW * 0.5;
+    svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${bw.toFixed(1)}" stroke-opacity="${(0.3 + 0.7 * c).toFixed(2)}"/>`;
+    // Panel joints.
+    for (let k = 1; k < 5; k++) {
+      const px = x1 + ux * (L * k) / 5;
+      const py = y1 + uy * (L * k) / 5;
+      svg += `<line x1="${(px - ix * bw * 0.5).toFixed(1)}" y1="${(py - iy * bw * 0.5).toFixed(1)}" x2="${(px + ix * bw * 0.5).toFixed(1)}" y2="${(py + iy * bw * 0.5).toFixed(1)}" stroke="#000" stroke-opacity="0.25" stroke-width="1.2"/>`;
+    }
+    return svg;
+  }
+
+  /** A blind seen from above: a band on the room side of the window, filled as far as it is drawn down. */
+  blind2d(d, wallW) {
+    const [x1, y1, x2, y2] = d.line;
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / L;
+    const uy = (y2 - y1) / L;
+    const [ix, iy] = this.doorInside(d, wallW);
+    const ci = coverInfo(this.st(d.cover));
+    const night = this.mode() === "night";
+    const fab = d.blind === "venetian" ? (night ? "#b9bec6" : "#d6dae0") : night ? "#cfc6b6" : "#e8dfcf";
+    const o = wallW / 2 + 4;
+    const a = [x1 + ix * o, y1 + iy * o];
+    const b = [x2 + ix * o, y2 + iy * o];
+    let svg = `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${fab}" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>`;
+    if (ci.closed > 0.01) {
+      const e = [a[0] + ux * L * ci.closed, a[1] + uy * L * ci.closed];
+      svg += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${e[0].toFixed(1)}" y2="${e[1].toFixed(1)}" stroke="${fab}" stroke-width="5" stroke-linecap="round"/>`;
+      if (d.blind === "venetian") {
+        // Slats: across the band when open, along it when tilted shut.
+        const ang = ci.tilt * (Math.PI / 2);
+        const dx = (Math.cos(ang) * ux + Math.sin(ang) * ix) * 3;
+        const dy = (Math.cos(ang) * uy + Math.sin(ang) * iy) * 3;
+        for (let k = 3; k < L * ci.closed - 2; k += 5) {
+          const cx = a[0] + ux * k;
+          const cy = a[1] + uy * k;
+          svg += `<line x1="${(cx - dx).toFixed(1)}" y1="${(cy - dy).toFixed(1)}" x2="${(cx + dx).toFixed(1)}" y2="${(cy + dy).toFixed(1)}" stroke="#000" stroke-opacity="0.3" stroke-width="1"/>`;
+        }
+      }
+    }
+    return svg;
+  }
+
+  /** Garage doors and blinds in 3D, as depth-sorted items. */
+  coverItems3d(t) {
+    const v = this.view3d();
+    const night = this.mode() === "night";
+    const items = [];
+    const O = { noLight: true };
+    const wallW = this.c.wall_width || 24;
+    for (const d of this.c.doors) {
+      const [x1, y1, x2, y2] = d.line;
+      const L = Math.hypot(x2 - x1, y2 - y1);
+      if (L < 2) continue;
+      const [ix, iy] = this.doorInside(d, wallW);
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      if (d.type === "garage") {
+        const c = d.entity ? coverInfo(this.st(d.entity)).closed : 1;
+        const Hd = v.wallH * 0.9;
+        const k = t * 0.35;
+        const foot = [[x1 + ix * k, y1 + iy * k], [x2 + ix * k, y2 + iy * k], [x2 - ix * k, y2 - iy * k], [x1 - ix * k, y1 - iy * k]];
+        const pc = night ? "#9aa2b0" : "#c4cad3";
+        const col = { top: pc, side: pc, side2: hexMix(pc, "#000000", 0.25), edge: "none" };
+        const wl = night ? "#5b6170" : "#8a8f99";
+        let svg = this.prism(foot.map(([x, y]) => [x, y]), Hd, v.wallH, { top: wl, side: wl, side2: hexMix(wl, "#000000", 0.25), edge: "none" }, O);
+        if (c > 0.01) {
+          const z0 = Hd * (1 - c);
+          svg += this.prism(foot, z0, Hd, col, O);
+          // Panel joints on both faces.
+          for (let n = 1; n < 4; n++) {
+            const z = Hd - (Hd * n) / 4;
+            if (z < z0 + 1) continue;
+            for (const sgn of [1, -1]) {
+              const [ax, ay] = v.proj(x1 + ix * k * sgn * 1.02, y1 + iy * k * sgn * 1.02, z);
+              const [bx, by] = v.proj(x2 + ix * k * sgn * 1.02, y2 + iy * k * sgn * 1.02, z);
+              svg += `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="#000" stroke-opacity="0.18" stroke-width="1"/>`;
+            }
+          }
+        }
+        items.push({ d: v.depth(mx, my), foot, z: v.wallH, svg });
+      } else if (d.type === "window" && d.cover) {
+        const ci = coverInfo(this.st(d.cover));
+        if (ci.closed < 0.01) continue;
+        const zs = v.wallH * 0.32;
+        const zt = v.wallH * 0.92;
+        const zb = zt - ci.closed * (zt - zs);
+        const o = t / 2 + 1.5;
+        const q = (z0, z1) => [[x1, y1, z0], [x2, y2, z0], [x2, y2, z1], [x1, y1, z1]].map(([x, y, z]) => v.proj(x + ix * o, y + iy * o, z));
+        const P = (pts) => pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ");
+        let svg;
+        if (d.blind === "venetian") {
+          const sc = night ? "#a9aeb6" : "#dfe2e6";
+          const n = Math.max(2, Math.round((zt - zb) / 3.2));
+          const gap = (zt - zb) / n;
+          // Each slat shows more face the more it is tilted shut.
+          const th2 = gap * (0.3 + 0.7 * (1 - ci.tilt));
+          svg = "";
+          for (let s2 = 0; s2 < n; s2++) {
+            const z1 = zt - s2 * gap;
+            svg += `<polygon points="${P(q(z1 - th2, z1))}" fill="${sc}" stroke="#000" stroke-opacity="0.15" stroke-width="0.5"/>`;
+          }
+        } else {
+          const fc = night ? "#c9c0b0" : "#ece4d4";
+          svg = `<polygon points="${P(q(zb, zt))}" fill="${fc}" stroke="${hexMix(fc, "#000000", 0.3)}" stroke-width="0.8"/>`
+            + `<polygon points="${P(q(zb, zb + 1.2))}" fill="${hexMix(fc, "#000000", 0.35)}"/>`;
+        }
+        // Inside the room, just behind the glass.
+        const fd = [[x1 + ix * o, y1 + iy * o], [x2 + ix * o, y2 + iy * o], [x2 + ix * (o + 1), y2 + iy * (o + 1)], [x1 + ix * (o + 1), y1 + iy * (o + 1)]];
+        items.push({ d: v.depth(mx + ix * o, my + iy * o), foot: fd, z: zt, svg });
+      }
+    }
+    return items;
+  }
+
+  /* ---------- Cars ---------- */
+
+  /** Is the car at home (shown) — from its `entity`; without one it is always there. */
+  carPresent(f) {
+    return !f.entity || carHome(this.st(f.entity));
+  }
+
+  /** The paint colour of a car (hex). */
+  carColor(f) {
+    return (CAR_COLORS[f.color] || CAR_COLORS.white)[1];
+  }
+
+  /** A car seen from above, front to the right; a dashed outline when it is away. */
+  car2d(f, w, h, q, home) {
+    const kind = (FURNITURE[f.type] || {}).car;
+    const night = this.mode() === "night";
+    if (!home) {
+      return `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="${h * 0.3}" fill="none" stroke="${night ? "#8a93a8" : "#9aa3b5"}" stroke-width="2.5" stroke-dasharray="10 8"/>`;
+    }
+    const c = this.carColor(f);
+    const dk = hexMix(c, "#000000", 0.35);
+    const lt = hexMix(c, "#ffffff", 0.25);
+    const glass = night ? "#1d2430" : "#2b3442";
+    const cab = kind === "wagon" ? [0.05, 0.7] : kind === "suv" ? [0.09, 0.74] : [0.27, 0.72];
+    const roof = kind === "wagon" ? [0.09, 0.62] : kind === "suv" ? [0.13, 0.68] : [0.34, 0.63];
+    const wheel = (x0, y0) => `<rect x="${x0}" y="${y0}" width="${w * 0.12}" height="9" rx="3" fill="#1b1c1f"/>`;
+    let svg = [w * 0.14, w * 0.74].map((x0) => wheel(x0, -2) + wheel(x0, h - 7)).join("");
+    svg += `<rect x="3" y="4" width="${w - 6}" height="${h - 8}" rx="${h * 0.32}" fill="${c}" stroke="${dk}" stroke-width="1.5"/>`;
+    // Bonnet and boot lines, glass all round the cabin, and the roof.
+    svg += `<path d="M ${w * 0.93} ${h * 0.2} Q ${w * 0.985} ${h / 2} ${w * 0.93} ${h * 0.8}" fill="none" stroke="${dk}" stroke-width="1.2" stroke-opacity="0.6"/>`;
+    svg += `<rect x="${w * cab[0]}" y="${h * 0.1}" width="${w * (cab[1] - cab[0])}" height="${h * 0.8}" rx="${h * 0.22}" fill="${glass}"/>`;
+    svg += `<rect x="${w * roof[0]}" y="${h * 0.14}" width="${w * (roof[1] - roof[0])}" height="${h * 0.72}" rx="${h * 0.16}" fill="${c}"/>`;
+    svg += `<rect x="${w * roof[0] + 6}" y="${h * 0.22}" width="${w * (roof[1] - roof[0]) - 12}" height="${h * 0.12}" rx="4" fill="${lt}" fill-opacity="0.55"/>`;
+    if (kind === "suv") svg += [0.17, 0.83].map((k) => `<rect x="${w * roof[0] + 4}" y="${h * k - 2}" width="${w * (roof[1] - roof[0]) - 8}" height="4" rx="2" fill="#2a2c30"/>`).join("");
+    // Mirrors, headlights and tail lights.
+    svg += [[-6, 0.06], [h - 2, 0]].map(([y]) => `<rect x="${w * (cab[1] - 0.06)}" y="${y}" width="16" height="8" rx="3" fill="${c}" stroke="${dk}" stroke-width="1"/>`).join("");
+    svg += [h * 0.12, h * 0.72].map((y) => `<rect x="${w - 10}" y="${y}" width="7" height="${h * 0.16}" rx="2" fill="#f4efe0"/>`).join("");
+    svg += [h * 0.1, h * 0.74].map((y) => `<rect x="3" y="${y}" width="6" height="${h * 0.16}" rx="2" fill="#a3242a"/>`).join("");
+    if (f.charging && carCharging(this.st(f.charging))) svg += this.chargeGlow(w * 0.07, 6);
+    return svg;
+  }
+
+  /** A pulsing green glow at a car's charge port. */
+  chargeGlow(x, y) {
+    return `<g class="pulse"><circle cx="${x}" cy="${y}" r="16" fill="#34c759" fill-opacity="0.35"/></g><circle cx="${x}" cy="${y}" r="5" fill="#6dff8a" stroke="#1e7a34" stroke-width="1.5"/>`;
+  }
+
+  /** A car in 3D, or its dashed parking space when it is away. */
+  car3d(f, w, h, q) {
+    const v = this.view3d();
+    const kind = (FURNITURE[f.type] || {}).car;
+    if (!this.carPresent(f)) {
+      const pts = furnitureCorners(f, w, h).map(([x, y]) => v.proj(x, y, 0));
+      return `<polygon points="${pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="${this.mode() === "night" ? "#8a93a8" : "#9aa3b5"}" stroke-width="2" stroke-dasharray="9 7"/>`;
+    }
+    const c = this.carColor(f);
+    const body = { top: hexMix(c, "#ffffff", 0.12), side: c, side2: hexMix(c, "#000000", 0.3), edge: hexMix(c, "#000000", 0.45) };
+    const glass = { top: "#2b3442", side: "#3a4658", side2: "#1f2733", edge: "none" };
+    const tyre = { top: "#1b1c1f", side: "#25262a", side2: "#141518", edge: "none" };
+    const O = { noLight: true };
+    // Rounded footprints, so the car is not a stack of boxes.
+    const rr = (x0, y0, x1, y1, r) => {
+      const pts = [];
+      const cs = [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]];
+      for (const [cx2, cy2, a0] of cs) for (let k = 0; k <= 3; k++) {
+        const an = ((a0 + k * 30) * Math.PI) / 180;
+        pts.push(furnitureLocalToWorld(f, w, h, cx2 + Math.cos(an) * r, cy2 + Math.sin(an) * r));
+      }
+      return pts;
+    };
+    const suv = kind === "suv";
+    const b0 = suv ? 12 : 8;
+    const b1 = suv ? 52 : 40;
+    const g1 = suv ? 80 : kind === "wagon" ? 68 : 66;
+    const cab = kind === "wagon" ? [0.05, 0.7] : suv ? [0.09, 0.74] : [0.27, 0.72];
+    const roof = kind === "wagon" ? [0.08, 0.64] : suv ? [0.13, 0.69] : [0.34, 0.64];
+    const wr = suv ? 30 : 24;
+    let svg = "";
+    for (const fx of [0.14, 0.74]) for (const [y0, y1] of [[1, 9], [h - 9, h - 1]]) svg += this.prism(rr(w * fx, y0, w * fx + wr * 2.1, y1, 3), 0, wr, tyre, O);
+    svg += this.prism(rr(3, 3, w - 3, h - 3, h * 0.28), b0, b1 - 8, body, { ...O, noTop: true });
+    // The shoulder line, a little narrower, then the glasshouse tapering in towards the roof.
+    svg += this.prism(rr(5, 6, w - 5, h - 6, h * 0.26), b1 - 8, b1, body, O);
+    const n = 5;
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n;
+      const lerp = (p0, p1) => p0 + (p1 - p0) * (t0 + 0.5 / n);
+      svg += this.prism(rr(w * lerp(cab[0], roof[0]), 10 + 4 * t0, w * lerp(cab[1], roof[1]), h - 10 - 4 * t0, h * 0.18), b1 + ((g1 - b1) * k) / n, b1 + ((g1 - b1) * (k + 1)) / n, glass, O);
+    }
+    svg += this.prism(rr(w * roof[0], 14, w * roof[1], h - 14, h * 0.14), g1, g1 + 3, body, O);
+    if (suv) for (const [y0, y1] of [[17, 21], [h - 21, h - 17]]) svg += this.prism(rr(w * (roof[0] + 0.02), y0, w * (roof[1] - 0.02), y1, 1.5), g1 + 3, g1 + 6, tyre, O);
+    const lamp = (x0, y0, x1, y1, col) => this.prism(rr(x0, y0, x1, y1, 1.5), b1 - 14, b1 - 6, { top: col, side: col, side2: hexMix(col, "#000000", 0.2), edge: "none" }, O);
+    svg += lamp(w - 5, 14, w - 1, 38, "#f4efe0") + lamp(w - 5, h - 38, w - 1, h - 14, "#f4efe0") + lamp(1, 12, 5, 40, "#a3242a") + lamp(1, h - 40, 5, h - 12, "#a3242a");
+    if (f.charging && carCharging(this.st(f.charging))) {
+      const [px, py] = v.proj(...furnitureLocalToWorld(f, w, h, w * 0.07, 2), kind === "suv" ? 42 : 32);
+      svg += this.chargeGlow(px, py);
+    }
+    return svg;
   }
 
   /* ---------- Lamps and LED strips placed as furniture ---------- */
@@ -3283,6 +3680,18 @@ class Renderer {
       case "pendant_globe":
         svg = halo(heads[0].lx, heads[0].ly, heads[0].r * (f.type === "pendant_globe" ? 2.4 : 1.9)) + body(heads[0], pendantShape(f));
         break;
+      case "wall_updown":
+      case "wall_lantern": {
+        // Seen from above: a small fitting on the wall, with its glass lit when on.
+        const hd = heads[0];
+        const dk = hexMix(fin, "#000000", 0.35);
+        svg = halo(w / 2, h, Math.max(w, h) * 2.2)
+          + `<rect x="${w * 0.3}" y="0" width="${w * 0.4}" height="${h * 0.3}" fill="${dk}"/>`
+          + (f.type === "wall_lantern"
+            ? `<rect x="1" y="${h * 0.25}" width="${w - 2}" height="${h * 0.72}" rx="1.5" fill="${dk}"/><rect x="3" y="${h * 0.33}" width="${w - 6}" height="${h * 0.56}" fill="${on ? paler(L.rgb, 0.7) : "#3b4048"}"/>`
+            : `<circle cx="${hd.lx}" cy="${hd.ly}" r="${hd.r}" fill="${fin}" ${ln}/><circle cx="${hd.lx}" cy="${hd.ly}" r="${(hd.r * 0.55).toFixed(1)}" fill="${on ? paler(L.rgb, 0.75) : "#3b4048"}"/>`);
+        break;
+      }
       default:
         // Floor lamp, table lamp and the lamp on a nightstand: a drum shade seen from above.
         svg = halo(heads[0].lx, heads[0].ly, heads[0].r * 2.4) + body(heads[0], "drum");
@@ -3372,6 +3781,32 @@ class Renderer {
     return { back, front };
   }
 
+  /**
+   * The light of an outdoor wall lamp on its own wall: a fan of light up the wall
+   * (op/ned only) and one down to the ground, widening away from the lamp.
+   */
+  wallWash3d(f, w, h, L, hd) {
+    if (!L || !L.on) return { back: "", front: "" };
+    const v = this.view3d();
+    const night = this.mode() === "night";
+    const col = `rgb(${L.rgb.join(",")})`;
+    const a = (0.35 + 0.55 * L.level) * (night ? 1 : 0.45);
+    const wallH = this.wallH();
+    const fan = (zA, zB, spread, k) => {
+      const wp = (lx, z) => v.proj(...furnitureLocalToWorld(f, w, h, lx, -0.5), z);
+      const pts = [wp(w * 0.2, zA), wp(w * 0.8, zA), wp(w + spread, zB), wp(-spread, zB)];
+      const [ax, ay] = wp(w / 2, zA);
+      const [bx, by] = wp(w / 2, zB);
+      const id = `ww-${this.uid}-${this._lightDefs.length}`;
+      this._lightDefs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}">
+        <stop offset="0" stop-color="${paler(L.rgb, 0.5)}" stop-opacity="${Math.min(0.95, a * k).toFixed(3)}"/><stop offset="0.45" stop-color="${col}" stop-opacity="${(a * k * 0.4).toFixed(3)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>`);
+      return `<polygon points="${pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="url(#${id})" filter="url(#cb-${this.uid})" style="mix-blend-mode:${this._lightBlend}"/>`;
+    };
+    const down = fan(hd.z0, 0, 34, 1);
+    const up = hd.beam === "updown" ? fan(hd.z1, wallH, 24, 0.9) : fan(hd.z1, Math.min(wallH, hd.z1 + 14), 10, 0.25);
+    return { back: down + up, front: "" };
+  }
+
   /** A lamp built in 3D: fixture, cord, and its beams when it is on. */
   lamp3d(f, w, h, spec, q) {
     const v = this.view3d();
@@ -3394,13 +3829,31 @@ class Renderer {
     };
     // A small ceiling cup where a pendant's cord meets the ceiling.
     const canopy = (x, y) => this.prism(this.circ(x, y, 5, 12), ceil - 2.5, ceil, { top: hexMix(fin, "#000000", 0.2), side: fin, side2: hexMix(fin, "#000000", 0.35), edge: "none" }, { noLight: true });
-    const { back, front } = this.lampBeams3d(f, L, heads);
+    const wallLamp = spec.lamp === "wall";
+    const { back, front } = wallLamp ? this.wallWash3d(f, w, h, L, heads[0]) : this.lampBeams3d(f, L, heads);
     let mid = "";
     const O = { noLight: true };
     switch (f.type) {
       case "ceiling_flush":
         for (const hd of heads) mid += body(hd, "disc");
         break;
+      case "wall_updown":
+      case "wall_lantern": {
+        const hd = heads[0];
+        const dk = { top: hexMix(fin, "#000000", 0.3), side: hexMix(fin, "#000000", 0.15), side2: hexMix(fin, "#000000", 0.4), edge: "none" };
+        const glassC = on ? { top: paler(L.rgb, 0.75), side: paler(L.rgb, 0.65), side2: paler(L.rgb, 0.5), edge: "none" } : { top: "#4a5059", side: "#5a616b", side2: "#3b4048", edge: "none" };
+        const bracket = [[w * 0.3, 0], [w * 0.7, 0], [w * 0.7, h * 0.4], [w * 0.3, h * 0.4]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
+        mid += this.prism(bracket, hd.z0 + 2, hd.z1 - 2, dk, O);
+        if (f.type === "wall_updown") {
+          mid += this.prism(this.circ(hd.x, hd.y, hd.r, 14), hd.z0, hd.z1, { top: fin, side: hexMix(fin, "#000000", 0.1), side2: hexMix(fin, "#000000", 0.35), edge: "none" }, O);
+          if (on) mid += this.halo3d(hd.x, hd.y, hd.z1, hd.r * 1.6, L.rgb, 0.9) + this.halo3d(hd.x, hd.y, hd.z0, hd.r * 1.6, L.rgb, 0.9);
+        } else {
+          const box = (k, z0, z1, col) => this.prism([[w * k, h * k * 0.6], [w * (1 - k), h * k * 0.6], [w * (1 - k), h], [w * k, h]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly)), z0, z1, col, O);
+          mid += box(0.12, hd.z0, hd.z0 + 2, dk) + box(0.18, hd.z0 + 2, hd.z1 - 2, glassC) + box(0.05, hd.z1 - 2, hd.z1 + 1.5, dk);
+          if (on) mid += this.halo3d(hd.x, hd.y, (hd.z0 + hd.z1) / 2, hd.r * 2, L.rgb, 0.8);
+        }
+        break;
+      }
       case "spot":
         for (const hd of heads) mid += this.prism(this.circ(hd.x, hd.y, hd.r, 10), hd.z0, hd.z1, lens, O);
         break;
@@ -3445,7 +3898,7 @@ class Renderer {
       default:
         break;
     }
-    const top = Math.max(...heads.map((hd) => hd.z1), spec.lamp === "ceiling" || spec.lamp === "hang" ? ceil : 0);
+    const top = Math.max(...heads.map((hd) => hd.z1), spec.lamp === "ceiling" || spec.lamp === "hang" ? ceil : 0, wallLamp ? this.wallH() : 0);
     return { svg: `<g>${back}${mid}${front}</g>`, z: top };
   }
 
@@ -3479,8 +3932,8 @@ class Renderer {
     const v = this.view3d();
     let out = "";
     this.c.furniture.forEach((f, i) => {
-      if (!f.light) return;
       const [w, h, spec] = furnitureSize(f);
+      if (!f.light && !(spec.car && (f.entity || f.charging))) return;
       if (spec.flat) return;
       const pts = [];
       if (isLampPiece(f)) {
@@ -3513,6 +3966,7 @@ class Renderer {
     this.c.furniture.forEach((f) => {
       if (f.entity) ids.add(f.entity);
       if (f.light) ids.add(f.light);
+      if (f.charging) ids.add(f.charging);
     });
     this.c.devices.forEach((d) => {
       ids.add(d.entity);
@@ -3524,7 +3978,7 @@ class Renderer {
       [].concat(r.lights || []).forEach((l) => ids.add(l));
       if (r.entity) ids.add(r.entity);
     });
-    this.c.doors.forEach((d) => d.sensor && ids.add(d.sensor));
+    this.c.doors.forEach((d) => [d.sensor, d.entity, d.cover].forEach((e) => e && ids.add(e)));
     let sig = "";
     for (const id of ids) {
       const s = this.st(id);
@@ -3533,7 +3987,7 @@ class Renderer {
         continue;
       }
       const a = s.attributes || {};
-      sig += `${id}:${s.state}:${a.brightness}:${a.rgb_color}:${a.color_temp_kelvin}:${a.unit_of_measurement}:${a.x}:${a.y}:${a.map_version}:${a.moving}|`;
+      sig += `${id}:${s.state}:${a.brightness}:${a.rgb_color}:${a.color_temp_kelvin}:${a.unit_of_measurement}:${a.x}:${a.y}:${a.map_version}:${a.moving}:${a.current_position}:${a.current_tilt_position}|`;
     }
     return sig;
   }
@@ -4038,10 +4492,12 @@ class GlowFloorplanCard extends HTMLElement {
     });
     root.querySelectorAll(".room-hit[data-lamp]").forEach((el) => {
       const f = this._fv.furniture[Number(el.dataset.lamp)];
-      if (!f || !f.light) return;
+      // Lamps switch their light; a car opens the details of its entity (or charger).
+      const ent = f && (f.light || f.entity || f.charging);
+      if (!ent) return;
       const cfg = {
-        entity: f.light,
-        tap_action: f.tap_action || defaultTap(f.light),
+        entity: ent,
+        tap_action: f.tap_action || (f.light ? defaultTap(f.light) : { action: "more-info" }),
         hold_action: f.hold_action || { action: "more-info" },
         double_tap_action: f.double_tap_action,
       };
@@ -4049,9 +4505,13 @@ class GlowFloorplanCard extends HTMLElement {
     });
     root.querySelectorAll(".room-hit[data-door]").forEach((el) => {
       const d = this._fv.doors[Number(el.dataset.door)];
-      if (!d || !d.sensor) return;
-      const cfg = { entity: d.sensor, tap_action: d.tap_action || { action: "more-info" } };
-      bindPress(el, () => this._act(cfg, "tap"));
+      if (!d) return;
+      // A garage door or blind opens and closes on a tap (hold: details); a door sensor shows its details.
+      const motor = (d.type === "garage" && d.entity) || d.cover;
+      const ent = motor || d.sensor;
+      if (!ent) return;
+      const cfg = { entity: ent, tap_action: d.tap_action || (motor ? defaultTap(motor) : { action: "more-info" }), hold_action: d.hold_action || { action: "more-info" } };
+      bindPress(el, () => this._act(cfg, "tap"), motor ? () => this._act(cfg, "hold") : null);
     });
     root.querySelectorAll(".room-hit[data-room]").forEach((el) => {
       const room = this._fv.rooms[Number(el.dataset.room)];
@@ -4549,6 +5009,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
           </div>
         </details>
         <datalist id="ents">${this._entityOptions()}</datalist>
+        <datalist id="cover-ents">${this._entityOptions((id) => /^(cover|switch)\./.test(id))}</datalist>
         <datalist id="light-ents">${this._entityOptions((id) => /^(light|switch)\./.test(id))}</datalist>
         <datalist id="motion-ents">${this._entityOptions((id) => id.startsWith("binary_sensor."))}</datalist>
       </div>`;
@@ -5135,6 +5596,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "light_sides") inp.value === "auto" ? delete f.light_sides : (f.light_sides = inp.value);
     if (key === "hang") Number(inp.value) > 0 ? (f.hang = Number(inp.value)) : delete f.hang;
     if (key === "shade") inp.value ? (f.shade = inp.value) : delete f.shade;
+    if (key === "color") inp.value && inp.value !== "white" ? (f.color = inp.value) : delete f.color;
+    if (key === "charging") inp.value.trim() ? (f.charging = inp.value.trim()) : delete f.charging;
     if (key === "finish") inp.value ? (f.finish = inp.value) : delete f.finish;
     // Keep the centre in place when the size changes.
     const [nw, nh] = furnitureSize(f);
@@ -5218,12 +5681,18 @@ class GlowFloorplanCardEditor extends HTMLElement {
         ${(() => {
           const spec = FURNITURE[f.type] || {};
           if (spec.flat || spec.down || spec.stairs) return "";
+          if (spec.car) {
+            return `<label>Farve</label><select data-f="color">${Object.entries(CAR_COLORS).map(([k, [t2]]) => `<option value="${k}" ${(f.color || "white") === k ? "selected" : ""}>${t2}</option>`).join("")}</select>
+              <label>Hjemme/væk</label><input data-f="entity" list="ents" placeholder="device_tracker.bil eller person.daniel (valgfri)" value="${esc(f.entity || "")}">
+              <label>Lader</label><input data-f="charging" list="ents" placeholder="binary_sensor.bil_lader (valgfri)" value="${esc(f.charging || "")}">
+              <div class="hint" style="grid-column:1/-1">Er enheden væk (not_home/off), vises en stiplet p-plads. Lader bilen, lyser ladestikket grønt. Tryk = detaljer.</div>`;
+          }
           const lamp = !!spec.lamp || f.type === "nightstand";
           const sides = f.light_sides || "auto";
           return `<label>${lamp ? "Lys" : "LED i bunden"}</label><input data-f="light" list="light-ents" placeholder="${lamp ? "light.loftlampe" : "light.led_kokken (valgfri)"}" value="${esc(f.light || "")}">`
             + (!lamp && f.light ? `<label>LED-side</label><select data-f="light_sides">${[["auto", LED_FRONT.includes(f.type) ? "Automatisk (forside)" : "Automatisk (hele vejen rundt)"], ["front", "Forside"], ["all", "Hele vejen rundt"], ["front,left,right", "Forside og ender"], ["back", "Bagside"]]
               .map(([v2, t2]) => `<option value="${v2}" ${sides === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select>` : "")
-            + (spec.lamp && !["spot", "spot_rail"].includes(f.type) ? `<label>Skærm</label><select data-f="shade">${Object.entries(LAMP_SHADES)
+            + (spec.lamp && spec.lamp !== "wall" && !["spot", "spot_rail"].includes(f.type) ? `<label>Skærm</label><select data-f="shade">${Object.entries(LAMP_SHADES)
               .map(([k, t2]) => `<option value="${k}" ${lampShade(f) === k ? "selected" : ""}>${t2}</option>`).join("")}</select>` : "")
             + (spec.lamp ? `<label>Farve</label><select data-f="finish"><option value="">Standard</option>${Object.entries(LAMP_FINISH)
               .map(([k, [t2]]) => `<option value="${k}" ${f.finish === k ? "selected" : ""}>${t2}</option>`).join("")}</select>` : "")
@@ -5244,11 +5713,26 @@ class GlowFloorplanCardEditor extends HTMLElement {
       const d = this._config.doors[s.i];
       if (!d) return "";
       const isWin = d.type === "window";
+      const isGar = d.type === "garage";
+      if (isGar) {
+        return `<div class="panel">
+        <h3>Garageport</h3>
+        <label>Type</label><select data-w="type">
+          <option value="door">Dør</option><option value="window">Vindue</option><option value="garage" selected>Garageport</option><option value="opening">Åbning (uden dør)</option>
+        </select>
+        <label>Enhed</label><input data-w="entity" list="cover-ents" placeholder="cover.garageport" value="${esc(d.entity || "")}">
+        <div class="row"><button data-act="rot-line">↻ Drej 90°</button></div>
+        <div class="row"><button class="danger" data-act="del-door">Slet</button><button data-act="deselect">Luk</button></div>
+        <div class="hint" style="grid-column:1/-1">Porten viser, hvor åben den er (cover med position, ellers åben/lukket). Tryk på porten på kortet åbner/lukker den; hold for detaljer.</div>
+      </div>`;
+      }
       return `<div class="panel">
         <h3>${isWin ? "Vindue" : "Dør"}</h3>
         <label>Type</label><select data-w="type">
-          <option value="door" ${isWin ? "" : "selected"}>Dør</option><option value="window" ${isWin ? "selected" : ""}>Vindue</option><option value="opening">Åbning (uden dør)</option>
+          <option value="door" ${isWin ? "" : "selected"}>Dør</option><option value="window" ${isWin ? "selected" : ""}>Vindue</option><option value="garage">Garageport</option><option value="opening">Åbning (uden dør)</option>
         </select>
+        ${isWin ? `<label>Gardin</label><select data-w="blind"><option value="">Intet</option><option value="roller" ${d.blind === "roller" ? "selected" : ""}>Rullegardin</option><option value="venetian" ${d.blind === "venetian" ? "selected" : ""}>Persienne</option></select>
+        ${d.blind ? `<label>Gardin-enhed</label><input data-w="cover" list="cover-ents" placeholder="cover.stue_rullegardin" value="${esc(d.cover || "")}">` : ""}` : ""}
         <label>Fløje</label><select data-w="leaves">
           <option value="1" ${d.leaves === 2 ? "" : "selected"}>Én fløj</option><option value="2" ${d.leaves === 2 ? "selected" : ""}>To fløje</option>
         </select>
@@ -5356,9 +5840,18 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "leaves") inp.value === "2" ? (d.leaves = 2) : delete d.leaves;
     if (key === "fixed") inp.checked ? (d.swing = 0) : delete d.swing;
     if (key === "sensor") inp.value.trim() ? (d.sensor = inp.value.trim()) : delete d.sensor;
+    if (key === "entity") inp.value.trim() ? (d.entity = inp.value.trim()) : delete d.entity;
+    if (key === "cover") inp.value.trim() ? (d.cover = inp.value.trim()) : delete d.cover;
+    if (key === "blind") {
+      if (inp.value) d.blind = inp.value;
+      else {
+        delete d.blind;
+        delete d.cover;
+      }
+    }
     this._emit();
     this._renderStage();
-    if (key === "type") this._renderPanel();
+    if (key === "type" || key === "blind") this._renderPanel();
   }
 
   _globalField(key, inp) {
