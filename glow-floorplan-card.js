@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.21.0";
+const VERSION = "1.21.1";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -6630,6 +6630,16 @@ class GlowFloorplanCardEditor extends HTMLElement {
   }
 
   _emit() {
+    if (this._config.layout_from) {
+      // A card that borrows its plan keeps only its own settings: never write rooms or floors into it.
+      const out = {};
+      for (const [k, v] of Object.entries(this._config)) if (!FLOOR_KEYS.includes(k) && !["floors", "size"].includes(k)) out[k] = clone(v);
+      if (this._raw && this._raw.size) out.size = clone(this._raw.size);
+      for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+      out.type = (this._raw && this._raw.type) || `custom:${CARD_TAG}`;
+      fireEvent(this, "config-changed", { config: out });
+      return;
+    }
     this._syncGlobals();
     const out = {};
     for (const [k, v] of Object.entries(this._full)) if (!FLOOR_KEYS.includes(k) && k !== "floors") out[k] = clone(v);
@@ -6729,6 +6739,19 @@ class GlowFloorplanCardEditor extends HTMLElement {
         Dette kort henter sin plantegning fra <b>${esc(src)}</b>. Rediger plantegningen dér – ændringer vises automatisk her.
         Brug kodeeditoren for at fjerne <code>layout_from</code>.</div></div>`;
       if (LANG !== "da") this.shadowRoot.querySelector(".hint").innerHTML = tx("Dette kort henter sin plantegning fra <b>{src}</b>. Rediger plantegningen dér – ændringer vises automatisk her. Brug kodeeditoren for at fjerne <code>layout_from</code>.", { src: esc(src) });
+      // This card's own settings: language, kiosk view and guest mode.
+      const box = document.createElement("div");
+      box.innerHTML = `<div class="panel" style="margin-top:8px"><label>Sprog</label><select data-g="language">${[["", "Automatisk (Home Assistants sprog)"], ["da", "Dansk"], ["en", "English"]].map(([v2, t2]) => `<option value="${v2}" ${(this._config.language || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select></div>
+        ${this._kioskPanel()}
+        <datalist id="ents">${this._entityOptions()}</datalist>
+        <datalist id="scene-ents">${this._entityOptions((id) => /^(scene|script)\./.test(id))}</datalist>
+        <datalist id="weather-ents">${this._entityOptions((id) => id.startsWith("weather."))}</datalist>
+        <datalist id="alarm-ents">${this._entityOptions((id) => id.startsWith("alarm_control_panel."))}</datalist>
+        <datalist id="guest-ents">${this._entityOptions((id) => /^(input_boolean|switch)\./.test(id))}</datalist>
+        <datalist id="motion-ents">${this._entityOptions((id) => id.startsWith("binary_sensor."))}</datalist>`;
+      this.shadowRoot.querySelector(".ed").appendChild(box);
+      box.querySelectorAll("[data-g]").forEach((inp) => inp.addEventListener("change", () => this._globalField(inp.dataset.g, inp)));
+      localize(box);
       return;
     }
     const [W, H] = this._config.size;
@@ -7803,6 +7826,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       Object.keys(o).length ? (c.view_3d = o) : delete c.view_3d;
     }
     this._emit();
+    if (this._config.layout_from) return;
     this._renderStage();
   }
 
