@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.21.1";
+const VERSION = "1.21.2";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -2105,14 +2105,14 @@ const STYLES = `
   .kiosk { position: fixed; inset: 0; z-index: 8; display: flex; box-sizing: border-box; overflow: hidden;
     background: var(--gfp-kiosk-bg, var(--primary-background-color, #12151c)); color: var(--primary-text-color); font-family: var(--ha-font-family-body, Roboto, Helvetica, Arial, sans-serif); }
   .kiosk .kmain { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 22px 10px 16px 26px; box-sizing: border-box; }
-  .kiosk .khead { display: flex; align-items: flex-end; gap: 18px; margin-bottom: 8px; }
+  .kiosk .khead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 8px; }
   .kiosk .kclock { font-size: 64px; font-weight: 300; letter-spacing: -2px; line-height: 1; user-select: none; -webkit-user-select: none; }
   .kiosk .kdate { padding-bottom: 6px; color: var(--secondary-text-color); font-size: 17px; line-height: 1.35; }
   .kiosk .kdate ha-icon { --mdc-icon-size: 18px; vertical-align: -3px; }
   .kiosk .kfill { flex: 1; }
   .kiosk .khead .floorbar { margin-bottom: 6px; padding: 4px; border-radius: 999px; background: var(--card-background-color, rgba(127,127,127,.12)); }
   .kiosk .khead .floorbar button { font-size: 14px; padding: 8px 16px; }
-  .kiosk .kbadge { margin-bottom: 10px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #ff9f0a; color: #2a1a00; }
+  .kiosk .kbadge { margin-bottom: 10px; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; background: #ff9f0a; color: #2a1a00; border: 0; cursor: pointer; }
   .kiosk .klock { margin-bottom: 6px; border: 0; cursor: pointer; width: 44px; height: 44px; border-radius: 50%; color: inherit;
     background: var(--card-background-color, rgba(127,127,127,.12)); display: inline-flex; align-items: center; justify-content: center; }
   .kiosk .klock.on { background: #ff9f0a; color: #2a1a00; }
@@ -2162,8 +2162,22 @@ const STYLES = `
   .gtoast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 14; padding: 10px 16px; border-radius: 999px;
     background: rgba(20,24,34,.9); color: #fff; font-size: 14px; pointer-events: none; display: flex; align-items: center; gap: 8px; }
   .gtoast ha-icon { --mdc-icon-size: 18px; }
+  @media (max-width: 760px) {
+    .kiosk .kmain { padding: 14px 12px 10px 16px; }
+    .kiosk .khead { align-items: center; gap: 6px 12px; }
+    .kiosk .kclock { font-size: 46px; letter-spacing: -1px; }
+    .kiosk .kdate { font-size: 14px; padding-bottom: 0; min-width: 0; flex: 1 1 140px; }
+    .kiosk .kfill { display: none; }
+    .kiosk .kbadge, .kiosk .klock { margin-bottom: 0; }
+    .kiosk .khead .floorbar { margin-bottom: 0; flex: 1 1 100%; justify-content: center; overflow-x: auto; }
+    .kiosk .khead .floorbar button { padding: 7px 12px; }
+  }
   @media (max-aspect-ratio: 1/1) {
-    .kiosk { flex-direction: column; }
+    .kiosk { flex-direction: column; overflow-y: auto; }
+    .kiosk .kmain { flex: none; }
+    .kiosk .kplan { flex: none; container-type: normal; }
+    .kiosk .kplan .wrap { width: 100% !important; }
+    .kiosk .kside { max-height: none; overflow: visible; }
     .kiosk .kside { width: auto; padding: 0 20px 18px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; max-height: 42vh; }
     .kiosk .kside .ksec, .kiosk .kside .kscenes, .kiosk .kside .kgrow { grid-column: 1 / -1; }
     .kiosk .kscenes { grid-template-columns: repeat(4, 1fr); }
@@ -5189,9 +5203,9 @@ class GlowFloorplanCard extends HTMLElement {
             <div class="khead">
               <div class="kclock" title="Hold i 3 sekunder for at forlade kioskvisningen"></div><div class="kdate"></div>
               <span class="kfill"></span>
-              ${guest ? `<span class="kbadge">Gæstetilstand</span>` : ""}
-              ${floors}
+              ${guest ? `<button class="kbadge" title="Gæstetilstand">Gæstetilstand</button>` : ""}
               ${guestCfg ? `<button class="klock ${guest ? "on" : ""}" title="Gæstetilstand"><ha-icon icon="${guest ? "mdi:account-lock" : "mdi:account-lock-open-outline"}"></ha-icon></button>` : ""}
+              ${floors}
             </div>
             <div class="kplan"><ha-card>${err}${plan(reset + toggle, `;width:min(100cqw, calc(100cqh * ${(rw / rh).toFixed(4)}))`)}</ha-card></div>
           </div>
@@ -6225,8 +6239,8 @@ class GlowFloorplanCard extends HTMLElement {
 
   _bindKiosk() {
     const root = this.shadowRoot;
-    const lock = root.querySelector(".klock");
-    if (lock) lock.addEventListener("click", () => this._openPin());
+    // The lock button and the orange badge both open the PIN pad.
+    root.querySelectorAll(".klock, .kbadge").forEach((b) => b.addEventListener("click", () => (this._config.guest_pin_hash ? this._openPin() : null)));
     // Hold the clock for 3 seconds to leave the kiosk (asks for the PIN when there is one).
     const clock = root.querySelector(".kclock");
     if (clock) {
