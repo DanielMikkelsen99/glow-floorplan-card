@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -1400,6 +1400,39 @@ function furnitureCorners(f, w, h) {
 
 const STYLES = `
   :host { display: block; }
+  .qp { position: fixed; z-index: 9; width: 260px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 10px 12px 12px;
+    border-radius: 16px; color: var(--primary-text-color); background: var(--gfp-qp-bg, color-mix(in srgb, var(--card-background-color, #fff) 82%, transparent));
+    backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 10px 34px rgba(0,0,0,.35);
+    border: 1px solid color-mix(in srgb, var(--primary-text-color) 12%, transparent); font-size: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .qp.cam { width: min(560px, calc(100vw - 16px)); }
+  .qp .qh { display: flex; align-items: center; gap: 8px; }
+  .qp .qh b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qp .qst { opacity: .65; font-size: 12px; white-space: nowrap; }
+  .qp button { font: inherit; border: 0; border-radius: 10px; padding: 8px 10px; cursor: pointer; color: inherit;
+    background: color-mix(in srgb, var(--primary-text-color) 9%, transparent); display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
+  .qp button:disabled { opacity: .4; cursor: default; }
+  .qp button.on { background: color-mix(in srgb, var(--state-light-active-color, #ffb300) 40%, transparent); }
+  .qp .qx { background: none; padding: 4px 6px; opacity: .7; }
+  .qp .qrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .qp .qrow button { flex: 1; }
+  .qp .qbig { width: 100%; padding: 10px; }
+  .qp .qs { display: flex; align-items: center; gap: 8px; }
+  .qp .qs input { flex: 1; accent-color: var(--primary-color); }
+  .qp .qs input.ct { accent-color: #f5c46a; }
+  .qp .qsw { display: flex; gap: 6px; }
+  .qp .qsw button { width: 28px; height: 28px; padding: 0; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
+  .qp .qchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .qp .qchip { font-size: 12px; padding: 6px 8px; max-width: 100%; }
+  .qp .qchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+  .qp .qsub { font-size: 12px; opacity: .7; margin-top: 2px; }
+  .qp .qhint { font-size: 12px; opacity: .65; }
+  .qp .qlink { background: none; padding: 2px 0; opacity: .8; justify-content: flex-start; }
+  .qp .qmore { background: none; opacity: .8; }
+  .qp .qtemp { align-items: center; } .qp .qtemp b { font-size: 22px; flex: 1; text-align: center; }
+  .qp .qcam { border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; display: flex; }
+  .qp .qcam > * { width: 100%; height: 100%; object-fit: contain; }
+  .qp ha-icon { --mdc-icon-size: 18px; }
+  .room-hit.vacsel { fill: color-mix(in srgb, var(--primary-color, #03a9f4) 28%, transparent) !important; stroke: var(--primary-color, #03a9f4); stroke-width: 3; }
   ha-card { overflow: hidden; background: var(--gfp-card-bg, var(--ha-card-background, var(--card-background-color))); }
   .wrap { position: relative; width: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   .wrap svg.plan { display: block; width: 100%; height: auto; }
@@ -1994,7 +2027,8 @@ class Renderer {
         const [lx, ly] = r.label || [bb.cx, bb.cy];
         out.labels.push({ x: lx, y: ly, text: r.name });
       }
-      if (!this.edit && r.entity) {
+      // Every room can be tapped (its lights) and held (quick panel), with or without its own entity.
+      if (!this.edit && r.points.length > 2) {
         const pts = r.points.map((v) => v.join(",")).join(" ");
         out.hits.push(`<polygon class="room-hit" data-room="${i}" points="${pts}" fill="transparent"/>`);
       }
@@ -2027,6 +2061,22 @@ class Renderer {
         out.hits.push(`<circle class="room-hit" data-door="${i}" cx="${(x1 + x2) / 2}" cy="${(y1 + y2) / 2}" r="${Math.max(24, Math.hypot(x2 - x1, y2 - y1) / 2)}" fill="transparent"/>`);
       });
     }
+    // Cameras: a soft cone showing what they see (direction, angle and range set per camera).
+    c.devices.forEach((d, di) => {
+      if (domainOf(d.entity) !== "camera" || d.fov === false) return;
+      const dir = ((Number(d.direction) || 0) - 90) * (Math.PI / 180);
+      const half = ((Number(d.fov_angle) || 90) / 2) * (Math.PI / 180);
+      const R = Number(d.fov_range) || 220;
+      const pts = [[d.x, d.y]];
+      for (let k = 0; k <= 16; k++) {
+        const an = dir - half + (2 * half * k) / 16;
+        pts.push([d.x + Math.cos(an) * R, d.y + Math.sin(an) * R]);
+      }
+      const live = this.st(d.entity) && !["unavailable", "off"].includes(this.st(d.entity).state);
+      out.defs.push(`<radialGradient id="fov-${u}-${di}" gradientUnits="userSpaceOnUse" cx="${d.x}" cy="${d.y}" r="${R}">
+        <stop offset="0" stop-color="#5ab0ff" stop-opacity="${live ? 0.32 : 0.12}"/><stop offset="0.7" stop-color="#5ab0ff" stop-opacity="${live ? 0.12 : 0.05}"/><stop offset="1" stop-color="#5ab0ff" stop-opacity="0"/></radialGradient>`);
+      out.glow.push(`<polygon points="${pts.map((q2) => q2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="url(#fov-${u}-${di})" stroke="#5ab0ff" stroke-opacity="${live ? 0.35 : 0.15}" stroke-width="1.5" stroke-dasharray="6 6" pointer-events="none"/>`);
+    });
     return out;
   }
 
@@ -4045,7 +4095,7 @@ function bindPressRaw(el, onTap, onHold, onDouble) {
     startY = ev.clientY;
     timer = setTimeout(() => {
       held = true;
-      onHold && onHold();
+      onHold && onHold({ x: startX, y: startY });
     }, 500);
   });
   const cancel = () => clearTimeout(timer);
@@ -4140,6 +4190,8 @@ class GlowFloorplanCard extends HTMLElement {
       this._loadShared();
     }
     this._render(false);
+    // Keep an open quick panel live (not while a slider is being dragged).
+    if (this._qp && this._qpEl && this._qpEl.isConnected) this._renderQuick();
   }
 
   getCardSize() {
@@ -4278,6 +4330,7 @@ class GlowFloorplanCard extends HTMLElement {
     if (rb) rb.addEventListener("click", () => this._resetTurn());
     if (turnable) this._bindTurn(this.shadowRoot.querySelector(".wrap"));
     this._bind();
+    if (this._qp) this._renderQuick();
   }
 
   /* ---------- Turn and zoom in 3D ---------- */
@@ -4472,8 +4525,10 @@ class GlowFloorplanCard extends HTMLElement {
     // A tap right after turning or zooming is the end of that gesture, not a tap.
     const bindPress = (el, tap, hold, dbl) => {
       const ok = () => !this._gestureAt || Date.now() - this._gestureAt > 350;
-      bindPressRaw(el, () => ok() && tap(), hold && (() => ok() && hold()), dbl && (() => ok() && dbl()));
+      bindPressRaw(el, () => ok() && tap(), hold && ((pt) => ok() && hold(pt)), dbl && (() => ok() && dbl()));
     };
+    // Hold opens the quick panel on the plan unless a hold_action is set.
+    const holdOr = (cfg, own, spec) => (pt) => (own ? this._act(cfg, "hold") : this._openQuick(spec, pt));
     root.querySelectorAll(".dev").forEach((el) => {
       const d = this._fv.devices[Number(el.dataset.dev)];
       if (!d) return;
@@ -4483,10 +4538,11 @@ class GlowFloorplanCard extends HTMLElement {
         hold_action: d.hold_action || { action: "more-info" },
         double_tap_action: d.double_tap_action,
       };
+      const cam = domainOf(d.entity) === "camera" && !d.tap_action;
       bindPress(
         el,
-        () => this._act(cfg, "tap"),
-        () => this._act(cfg, "hold"),
+        cam ? () => this._openQuick({ kind: "camera", entity: d.entity }) : () => this._act(cfg, "tap"),
+        d.type === "label" ? () => this._act(cfg, "hold") : holdOr(cfg, d.hold_action, { kind: cam ? "camera" : "entity", entity: d.entity }),
         d.double_tap_action ? () => this._act(cfg, "double_tap") : null
       );
     });
@@ -4501,7 +4557,7 @@ class GlowFloorplanCard extends HTMLElement {
         hold_action: f.hold_action || { action: "more-info" },
         double_tap_action: f.double_tap_action,
       };
-      bindPress(el, () => this._act(cfg, "tap"), () => this._act(cfg, "hold"), f.double_tap_action ? () => this._act(cfg, "double_tap") : null);
+      bindPress(el, () => this._act(cfg, "tap"), holdOr(cfg, f.hold_action, { kind: "entity", entity: ent }), f.double_tap_action ? () => this._act(cfg, "double_tap") : null);
     });
     root.querySelectorAll(".room-hit[data-door]").forEach((el) => {
       const d = this._fv.doors[Number(el.dataset.door)];
@@ -4511,11 +4567,18 @@ class GlowFloorplanCard extends HTMLElement {
       const ent = motor || d.sensor;
       if (!ent) return;
       const cfg = { entity: ent, tap_action: d.tap_action || (motor ? defaultTap(motor) : { action: "more-info" }), hold_action: d.hold_action || { action: "more-info" } };
-      bindPress(el, () => this._act(cfg, "tap"), motor ? () => this._act(cfg, "hold") : null);
+      bindPress(el, () => this._act(cfg, "tap"), motor ? holdOr(cfg, d.hold_action, { kind: "entity", entity: ent }) : null);
     });
     root.querySelectorAll(".room-hit[data-room]").forEach((el) => {
-      const room = this._fv.rooms[Number(el.dataset.room)];
+      const ri = Number(el.dataset.room);
+      const room = this._fv.rooms[ri];
       if (!room) return;
+      // Picking rooms for the vacuum: a tap adds or removes the room.
+      if (this._vacSel) {
+        if (this._vacSel.rooms.has(ri)) el.classList.add("vacsel");
+        bindPress(el, () => this._toggleVacRoom(ri), null);
+        return;
+      }
       const lights = room.tap_action || room.tap_devices === false ? [] : roomLights(this._fv, room);
       const cfg = {
         entity: room.entity || lights[0],
@@ -4525,8 +4588,308 @@ class GlowFloorplanCard extends HTMLElement {
       // Without its own tap_action a room switches every light placed in it as one:
       // all off when any is on, otherwise all on. Moving a lamp to another room moves it along.
       const tap = lights.length ? () => this._toggleAll(lights) : () => this._act(cfg, "tap");
-      bindPress(el, tap, () => this._act(cfg, "hold"));
+      bindPress(el, tap, holdOr(cfg, room.hold_action, { kind: "room", room: ri }));
     });
+  }
+
+
+  /* ---------- Quick panel: control things right on the plan ---------- */
+
+  /** Open the quick panel: spec = {kind: "entity", entity} | {kind: "room", room} | {kind: "camera", entity}. */
+  _openQuick(spec, pt) {
+    this._qp = { ...spec, x: pt ? pt.x : null, y: pt ? pt.y : null };
+    if (!this._qpOutside) {
+      // A tap anywhere outside the panel closes it.
+      this._qpOutside = (ev) => {
+        if (!this._qp || !this._qpEl) return;
+        // While picking rooms for the vacuum, taps on the plan pick rooms.
+        if (this._qp.kind === "vacsel") return;
+        if (ev.composedPath().includes(this._qpEl)) return;
+        this._closeQuick();
+      };
+      this._qpEsc = (ev) => ev.key === "Escape" && this._closeQuick();
+    }
+    setTimeout(() => {
+      window.addEventListener("pointerdown", this._qpOutside, true);
+      window.addEventListener("keydown", this._qpEsc);
+    }, 0);
+    this._renderQuick(true);
+  }
+
+  _closeQuick() {
+    this._qp = null;
+    if (this._qpEl) this._qpEl.remove();
+    if (this._qpOutside) {
+      window.removeEventListener("pointerdown", this._qpOutside, true);
+      window.removeEventListener("keydown", this._qpEsc);
+    }
+  }
+
+  _renderQuick(place) {
+    if (!this._qp || !this._hass) return;
+    if (this._qpDrag) return;
+    const el = this._qpEl || (this._qpEl = document.createElement("div"));
+    // The camera stream stays put; everything else is redrawn with live states.
+    if (this._qp.kind === "camera" && el.isConnected && !place) return;
+    el.className = `qp${this._qp.kind === "camera" ? " cam" : ""}`;
+    el.innerHTML = this._quickHtml();
+    if (!el.isConnected) this.shadowRoot.appendChild(el);
+    if (this._qp.kind === "camera") this._mountStream(el.querySelector(".qcam"), this._qp.entity);
+    if (place || !el.style.left) {
+      const w = el.offsetWidth || 260;
+      const h = el.offsetHeight || 200;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let x = this._qp.x;
+      let y = this._qp.y;
+      if (x === null || this._qp.kind === "camera" || this._qp.kind === "vacsel") {
+        const r = this.getBoundingClientRect();
+        x = r.left + r.width / 2;
+        y = this._qp.kind === "vacsel" ? Math.min(vh, r.bottom) - 4 : r.top + Math.min(r.height, vh) / 2;
+      }
+      el.style.left = `${Math.max(8, Math.min(vw - w - 8, x - w / 2))}px`;
+      el.style.top = `${Math.max(8, Math.min(vh - h - 8, y - h - 18 < 8 ? y + 18 : y - h - 18))}px`;
+    }
+    this._wireQuick(el);
+  }
+
+  /** A live camera picture: Home Assistant's own stream element when there is one, else the MJPEG proxy. */
+  _mountStream(box, id) {
+    if (!box) return;
+    const st = this._hass.states[id];
+    if (!st) return;
+    if (customElements.get("ha-camera-stream")) {
+      const s2 = document.createElement("ha-camera-stream");
+      s2.hass = this._hass;
+      s2.stateObj = st;
+      s2.muted = true;
+      s2.controls = false;
+      s2.allowExoPlayer = true;
+      box.appendChild(s2);
+      return;
+    }
+    const img = document.createElement("img");
+    img.alt = st.attributes.friendly_name || id;
+    img.src = `/api/camera_proxy_stream/${id}?token=${encodeURIComponent(st.attributes.access_token || "")}`;
+    box.appendChild(img);
+  }
+
+  /** The vacuum rooms (robot room ids) that make up a plan room, from every vacuum on this floor. */
+  _vacFor(ri) {
+    const fv = this._fv;
+    const room = fv.rooms[ri];
+    const out = [];
+    if (!room) return out;
+    for (const d of fv.devices) {
+      if (domainOf(d.entity) !== "vacuum") continue;
+      const sensor = typeof d.track === "string" ? d.track : findTracker(this._hass, d.entity);
+      const a = sensor && this._hass.states[sensor] && this._hass.states[sensor].attributes;
+      if (!a || !Array.isArray(a.rooms)) continue;
+      const map = d.room_map || {};
+      let ids = a.rooms.filter((v) => canonRoom(map[v.name] || map[v.id] || v.name) === canonRoom(room.name)).map((v) => v.id);
+      if (!ids.length) {
+        // No name match: the robot rooms whose centre lies in this plan room.
+        const cal = calibrateRooms(a.rooms, fv.rooms, map);
+        if (cal.ok) ids = a.rooms.filter((v) => Array.isArray(v.center) && pointInPolygon(...cal.apply(v.center), room.points)).map((v) => v.id);
+      }
+      if (ids.length) out.push({ sensor, vacuum: d.entity, ids });
+    }
+    return out;
+  }
+
+  _canClean() {
+    const sv = this._hass.services && this._hass.services.glow_vacuum_map;
+    return !!(sv && sv.clean_rooms);
+  }
+
+  _cleanRooms(sensor, ids, mode) {
+    this._hass.callService("glow_vacuum_map", "clean_rooms", { entity_id: sensor, rooms: ids, mode });
+  }
+
+  _toggleVacRoom(ri) {
+    const vs = this._vacSel;
+    if (!vs) return;
+    if (vs.rooms.has(ri)) vs.rooms.delete(ri);
+    else if (this._vacFor(ri).some((v) => v.sensor === vs.sensor)) vs.rooms.add(ri);
+    this._sig = "";
+    this._render(true);
+  }
+
+  _startVacSel(ri, sensor) {
+    this._vacSel = { sensor, rooms: new Set([ri]) };
+    this._qp = { kind: "vacsel", x: null, y: null };
+    this._sig = "";
+    this._render(true);
+    this._renderQuick(true);
+  }
+
+  _quickHtml() {
+    const q = this._qp;
+    const h = this._hass;
+    const ic = (i) => `<ha-icon icon="${i}"></ha-icon>`;
+    const close = `<button class="qx" data-q="close" title="Luk">✕</button>`;
+    const more = (id) => (id ? `<button class="qmore" data-q="more" data-e="${esc(id)}">Detaljer</button>` : "");
+    const name = (id) => (h.states[id] && h.states[id].attributes.friendly_name) || id;
+    const stateTxt = (id) => {
+      const st = h.states[id];
+      if (!st) return "ukendt";
+      const u = st.attributes.unit_of_measurement;
+      return `${st.state}${u ? ` ${u}` : ""}`;
+    };
+    if (q.kind === "camera") {
+      return `<div class="qh"><b>${esc(name(q.entity))}</b>${close}</div><div class="qcam"></div><div class="qrow">${more(q.entity)}</div>`;
+    }
+    if (q.kind === "vacsel") {
+      const vs = this._vacSel;
+      const names = [...vs.rooms].map((i) => (this._fv.rooms[i] || {}).name).filter(Boolean);
+      return `<div class="qh"><b>Støvsug ${names.length ? esc(names.join(", ")) : "– vælg rum"}</b>${close}</div>
+        <div class="qhint">Tryk på rummene på kortet for at vælge flere.</div>
+        <div class="qrow">${["vacuum", "mop", "both"].map((m) => `<button data-q="clean" data-v="${m}" ${names.length ? "" : "disabled"}>${{ vacuum: "Støvsug", mop: "Mop", both: "Begge" }[m]}</button>`).join("")}</div>`;
+    }
+    if (q.kind === "room") {
+      const room = this._fv.rooms[q.room];
+      if (!room) return close;
+      const lights = roomLights(this._fv, room);
+      const on = lights.filter((id) => isOn(h.states[id]));
+      let html = `<div class="qh"><b>${esc(room.name)}</b>${close}</div>`;
+      if (lights.length) {
+        const bri = on.length ? Math.round(on.reduce((a2, id) => a2 + (h.states[id].attributes.brightness || 255), 0) / on.length / 2.55) : 0;
+        html += `<div class="qrow"><button class="qbig ${on.length ? "on" : ""}" data-q="toggle-all">${ic("mdi:lightbulb-group")} ${on.length ? `${on.length} af ${lights.length} tændt` : "Lys slukket"}</button></div>
+          <label class="qs">${ic("mdi:brightness-6")}<input type="range" min="1" max="100" value="${bri || 1}" data-q="bri" data-e="${esc(lights.join(","))}"></label>`;
+      }
+      // Everything else placed in the room: a tap on a chip opens its own controls.
+      const inRoom = this._fv.devices.filter((d) => d.type !== "label" && d.entity && !lights.includes(d.entity) && pointInPolygon(d.x, d.y, room.points));
+      if (inRoom.length) {
+        html += `<div class="qchips">${inRoom.map((d) => `<button class="qchip ${isOn(h.states[d.entity]) ? "on" : ""}" data-q="sub" data-e="${esc(d.entity)}">${ic(d.icon || (h.states[d.entity] && h.states[d.entity].attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline")}<span>${esc(name(d.entity))}</span></button>`).join("")}</div>`;
+      }
+      const vac = this._vacFor(q.room);
+      if (vac.length) {
+        if (this._canClean()) {
+          html += `<div class="qsub">Robotstøvsuger</div><div class="qrow">${["vacuum", "mop", "both"].map((m) => `<button data-q="clean1" data-v="${m}">${{ vacuum: "Støvsug", mop: "Mop", both: "Begge" }[m]}</button>`).join("")}</div>
+            <div class="qrow"><button class="qlink" data-q="multi">+ Vælg flere rum</button></div>`;
+        } else html += `<div class="qhint">Opdater Glow Vacuum Map for at støvsuge rummet herfra.</div>`;
+      }
+      return html + (room.entity ? `<div class="qrow">${more(room.entity)}</div>` : "");
+    }
+    // A single entity.
+    const id = q.entity;
+    const st = h.states[id];
+    const dom = domainOf(id);
+    const a = (st && st.attributes) || {};
+    let html = `<div class="qh"><b>${esc(name(id))}</b><span class="qst">${esc(stateTxt(id))}</span>${close}</div>`;
+    if (dom === "light") {
+      const modes = a.supported_color_modes || [];
+      html += `<div class="qrow"><button class="qbig ${isOn(st) ? "on" : ""}" data-q="toggle">${ic("mdi:lightbulb")} ${isOn(st) ? "Sluk" : "Tænd"}</button></div>`;
+      if (!(modes.length === 1 && modes[0] === "onoff")) html += `<label class="qs">${ic("mdi:brightness-6")}<input type="range" min="1" max="100" value="${a.brightness ? Math.round(a.brightness / 2.55) : 1}" data-q="bri" data-e="${esc(id)}"></label>`;
+      if (modes.includes("color_temp")) {
+        const lo = a.min_color_temp_kelvin || 2000;
+        const hi = a.max_color_temp_kelvin || 6500;
+        html += `<label class="qs">${ic("mdi:thermometer")}<input class="ct" type="range" min="${lo}" max="${hi}" step="50" value="${a.color_temp_kelvin || Math.round((lo + hi) / 2)}" data-q="ct" data-e="${esc(id)}"></label>`;
+      }
+      if (modes.some((m) => ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(m))) {
+        const sw = [[255, 147, 41], [255, 60, 40], [255, 200, 40], [60, 200, 90], [40, 120, 255], [150, 70, 255], [255, 80, 170]];
+        html += `<div class="qsw">${sw.map((c) => `<button data-q="rgb" data-v="${c.join(",")}" style="background:rgb(${c.join(",")})"></button>`).join("")}</div>`;
+      }
+    } else if (dom === "cover") {
+      if (a.current_position !== undefined) html += `<label class="qs">${ic("mdi:arrow-up-down")}<input type="range" min="0" max="100" value="${a.current_position}" data-q="pos" data-e="${esc(id)}"></label>`;
+      if (a.current_tilt_position !== undefined) html += `<label class="qs">${ic("mdi:blinds-horizontal")}<input type="range" min="0" max="100" value="${a.current_tilt_position}" data-q="tilt" data-e="${esc(id)}"></label>`;
+      html += `<div class="qrow">${[["open_cover", "mdi:arrow-up"], ["stop_cover", "mdi:stop"], ["close_cover", "mdi:arrow-down"]].map(([sv, i]) => `<button data-q="svc" data-v="cover.${sv}">${ic(i)}</button>`).join("")}</div>`;
+    } else if (dom === "climate") {
+      const t = a.temperature;
+      html += `<div class="qrow qtemp"><button data-q="temp" data-v="-0.5">−</button><b>${t === undefined || t === null ? "–" : t}°</b><button data-q="temp" data-v="0.5">+</button></div>`
+        + (a.current_temperature !== undefined ? `<div class="qhint">Nu ${a.current_temperature}°</div>` : "");
+    } else if (dom === "media_player") {
+      html += `<div class="qrow">${[["media_previous_track", "mdi:skip-previous"], ["media_play_pause", st && st.state === "playing" ? "mdi:pause" : "mdi:play"], ["media_next_track", "mdi:skip-next"]].map(([sv, i]) => `<button data-q="svc" data-v="media_player.${sv}">${ic(i)}</button>`).join("")}</div>`;
+      if (a.volume_level !== undefined) html += `<label class="qs">${ic("mdi:volume-high")}<input type="range" min="0" max="100" value="${Math.round(a.volume_level * 100)}" data-q="vol" data-e="${esc(id)}"></label>`;
+    } else if (dom === "vacuum" || dom === "lawn_mower") {
+      const v = dom === "vacuum" ? [["start", "mdi:play", "Start"], ["pause", "mdi:pause", "Pause"], ["return_to_base", "mdi:home", "Hjem"]] : [["start_mowing", "mdi:play", "Start"], ["pause", "mdi:pause", "Pause"], ["dock", "mdi:home", "Hjem"]];
+      html += `<div class="qrow">${v.map(([sv, i, t]) => `<button data-q="svc" data-v="${dom}.${sv}">${ic(i)} ${t}</button>`).join("")}</div>`;
+    } else if (["switch", "input_boolean", "fan", "automation", "siren", "humidifier"].includes(dom)) {
+      html += `<div class="qrow"><button class="qbig ${isOn(st) ? "on" : ""}" data-q="toggle">${ic("mdi:power")} ${isOn(st) ? "Sluk" : "Tænd"}</button></div>`;
+    } else if (["lock"].includes(dom)) {
+      html += `<div class="qrow"><button data-q="svc" data-v="lock.${st && st.state === "locked" ? "unlock" : "lock"}">${ic(st && st.state === "locked" ? "mdi:lock-open" : "mdi:lock")} ${st && st.state === "locked" ? "Lås op" : "Lås"}</button></div>`;
+    } else if (["scene", "script", "button", "input_button"].includes(dom)) {
+      html += `<div class="qrow"><button class="qbig" data-q="svc" data-v="${dom === "script" ? "script.turn_on" : dom === "scene" ? "scene.turn_on" : `${dom}.press`}">${ic("mdi:play")} Kør</button></div>`;
+    }
+    return html + `<div class="qrow">${more(id)}</div>`;
+  }
+
+  _wireQuick(el) {
+    const h = this._hass;
+    const q = this._qp;
+    const call = (dom, sv, data) => h.callService(dom, sv, data);
+    el.querySelectorAll("[data-q]").forEach((b) => {
+      const k = b.dataset.q;
+      const ids = () => (b.dataset.e || q.entity || "").split(",").filter(Boolean);
+      if (b.tagName === "INPUT") {
+        // Sliders: don't redraw the panel under the finger; send the value when let go.
+        b.addEventListener("pointerdown", () => (this._qpDrag = true));
+        const done = () => {
+          this._qpDrag = false;
+          const v = Number(b.value);
+          if (k === "bri") call("light", "turn_on", { entity_id: ids(), brightness_pct: v });
+          if (k === "ct") call("light", "turn_on", { entity_id: ids(), color_temp_kelvin: v });
+          if (k === "pos") call("cover", "set_cover_position", { entity_id: ids(), position: v });
+          if (k === "tilt") call("cover", "set_cover_tilt_position", { entity_id: ids(), tilt_position: v });
+          if (k === "vol") call("media_player", "volume_set", { entity_id: ids(), volume_level: v / 100 });
+        };
+        b.addEventListener("change", done);
+        b.addEventListener("pointercancel", () => (this._qpDrag = false));
+        return;
+      }
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (k === "close") return this._closeQuick();
+        if (k === "more") {
+          const id = b.dataset.e;
+          this._closeQuick();
+          return fireEvent(this, "hass-more-info", { entityId: id });
+        }
+        if (k === "toggle") return call("homeassistant", "toggle", { entity_id: q.entity });
+        if (k === "toggle-all") {
+          const room = this._fv.rooms[q.room];
+          return this._toggleAll(roomLights(this._fv, room));
+        }
+        if (k === "rgb") return call("light", "turn_on", { entity_id: q.entity, rgb_color: b.dataset.v.split(",").map(Number) });
+        if (k === "svc") {
+          const [dom, sv] = b.dataset.v.split(".");
+          return call(dom, sv, { entity_id: q.entity });
+        }
+        if (k === "temp") {
+          const t = Number((h.states[q.entity] || { attributes: {} }).attributes.temperature) || 20;
+          return call("climate", "set_temperature", { entity_id: q.entity, temperature: Math.round((t + Number(b.dataset.v)) * 2) / 2 });
+        }
+        if (k === "sub") return this._openQuick({ kind: "entity", entity: b.dataset.e }, { x: ev.clientX, y: ev.clientY });
+        if (k === "clean1") {
+          const v = this._vacFor(q.room)[0];
+          if (v) this._cleanRooms(v.sensor, v.ids, b.dataset.v);
+          return this._closeQuick();
+        }
+        if (k === "multi") {
+          const v = this._vacFor(q.room)[0];
+          if (v) this._startVacSel(q.room, v.sensor);
+          return;
+        }
+        if (k === "clean") {
+          const vs = this._vacSel;
+          const ids2 = [...new Set([...vs.rooms].flatMap((ri) => (this._vacFor(ri).find((v) => v.sensor === vs.sensor) || { ids: [] }).ids))];
+          if (ids2.length) this._cleanRooms(vs.sensor, ids2, b.dataset.v);
+          this._vacSel = null;
+          this._closeQuick();
+          this._sig = "";
+          return this._render(true);
+        }
+      });
+    });
+    if (q.kind === "vacsel") {
+      // Closing the room picker ends the picking.
+      const x = el.querySelector('[data-q="close"]');
+      if (x) x.addEventListener("click", () => {
+        this._vacSel = null;
+        this._sig = "";
+        this._render(true);
+      });
+    }
   }
 
   _toggleAll(ids) {
@@ -5663,6 +6026,10 @@ class GlowFloorplanCardEditor extends HTMLElement {
         ${d.type === "label" ? "" : `<label>Gløder</label><select data-d="glow">
           ${[["auto", "Automatisk (lamper)"], ["true", "Ja"], ["false", "Nej"]].map(([v, t]) => `<option value="${v}" ${String(d.glow === undefined ? "auto" : d.glow) === v ? "selected" : ""}>${t}</option>`).join("")}
         </select>`}
+        ${domainOf(d.entity) === "camera" ? `<label>Synsfelt</label><select data-d="fov"><option value="true" ${d.fov === false ? "" : "selected"}>Vis kegle</option><option value="false" ${d.fov === false ? "selected" : ""}>Skjul</option></select>
+        <label>Retning</label><div class="grid2"><input data-d="direction" type="number" step="15" placeholder="0" value="${d.direction ?? ""}"><span class="hint">° (0 = op, 90 = højre)</span></div>
+        <label>Vinkel / længde</label><div class="grid2"><input data-d="fov_angle" type="number" step="5" placeholder="90" value="${d.fov_angle ?? ""}"><input data-d="fov_range" type="number" step="10" placeholder="220" value="${d.fov_range ?? ""}"></div>
+        <div class="hint" style="grid-column:1/-1">Tryk på kameraet på kortet viser live-billede; hold for hurtigpanel.</div>` : ""}
         <label>Position</label><div class="grid2"><input data-d="x" type="number" value="${Math.round(d.x)}"><input data-d="y" type="number" value="${Math.round(d.y)}"></div>
         <div class="row"><button class="danger" data-act="del-dev">Slet</button><button data-act="dup-dev">Kopiér</button><button data-act="deselect">Luk</button></div>
       </div>`;
@@ -5788,6 +6155,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "x") d.x = Number(v);
     if (key === "y") d.y = Number(v);
     if (key === "glow") v === "auto" ? delete d.glow : (d.glow = v === "true");
+    if (key === "fov") v === "true" ? delete d.fov : (d.fov = false);
+    for (const k of ["direction", "fov_angle", "fov_range"]) if (key === k) v === "" ? delete d[k] : (d[k] = Number(v));
     if (key === "tap") {
       if (v === "auto") delete d.tap_action;
       else if (v === "navigate") d.tap_action = { action: "navigate", navigation_path: (d.tap_action && d.tap_action.navigation_path) || "/" };
@@ -5796,7 +6165,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "nav") d.tap_action = { action: "navigate", navigation_path: v };
     this._emit();
     this._renderStage();
-    if (key === "tap") this._renderPanel();
+    if (key === "tap" || key === "entity") this._renderPanel();
   }
 
   _roomField(key, inp) {

@@ -353,6 +353,19 @@ floors:
 
 The card always opens on `default_floor` (pick it with **★ Standard** in the editor); add `remember_floor: true` to reopen the floor that was used last instead. With more than one floor the card shows floor buttons above the plan; a dot shows lights (yellow) or motion (blue) on another floor. In the editor, pick a floor, rename it, move it left/right, add or delete floors. A single plan without `floors` keeps working unchanged.
 
+### Quick panel: control everything from the plan
+
+Hold a lamp, a device or a room for half a second and a small panel opens right on the plan (a `hold_action` you set yourself still wins):
+
+- **Lamps:** on/off, brightness, colour temperature and a few colours.
+- **Switches, fans, plugs:** on/off. **Covers:** position, tilt, open/stop/close. **Climate:** target temperature ±. **Media:** previous/play/next and volume. **Vacuums and mowers:** start, pause, home. **Scenes and scripts:** run.
+- **Rooms:** all the room's lights at once, every other device in the room as a chip (tap for its own controls) and, with Glow Vacuum Map 0.4+, **Støvsug / Mop / Begge** for the room or **+ Vælg flere rum** to pick several rooms on the plan first.
+- **Detaljer** opens Home Assistant's own dialog. A tap outside closes the panel.
+
+### Cameras
+
+A `camera.*` device shows a soft cone for what it sees: `direction` (degrees, 0 = up, 90 = right), `fov_angle` (default 90) and `fov_range` (default 220); `fov: false` hides it. A tap shows the live picture over the plan.
+
 ### Outside: wall lamps, garage door, cars and blinds
 
 - **Outdoor wall lamps** (`wall_updown`, `wall_lantern`): place them against the outside of a wall, back to the wall. With a `light` they light the ground in front of the house (never inside it) and wash the wall up and down (op/ned) or down (lantern). Tap toggles, hold for details. `mount` sets the height on the wall.
