@@ -19,6 +19,10 @@
   <img src="https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/demo.gif" alt="The 3D view turning at night with every room lit in its lamps' colours, then by day with sunlight through the windows" width="500">
 </p>
 
+<p align="center">
+  <a href="https://danielmikkelsen99.github.io/glow-floorplan-card/demo/"><b>▶ Try the live demo</b></a> – the real card in your browser, nothing to install
+</p>
+
 A floor plan card for Home Assistant where every room **glows in the real colour and brightness of its lamps**, rooms **pulse on motion**, robots show a **status ring**, and the plan switches between **day and night** with the sun. Everything is edited with **drag and drop** in the dashboard editor.
 
 ### Highlights

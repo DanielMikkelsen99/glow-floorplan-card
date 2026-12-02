@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glow Floorplan Card – live demo</title>
+<meta name="description" content="Try Glow Floorplan Card for Home Assistant in your browser: a 2D/3D floor plan lit by your real lamps.">
+<style>
+  :root {
+    --bg: #0f1116; --panel: #181b22; --line: #262a33; --text: #eef0f5; --muted: #9aa1b0; --accent: #f5a623;
+    --ha-card-background: #1c2029; --card-background-color: #1c2029; --primary-text-color: #eef0f5;
+    --secondary-text-color: #9aa1b0; --primary-color: #f5a623; --divider-color: #2c313c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+  header .logo { width: 44px; height: 44px; border-radius: 12px; background: radial-gradient(circle at 35% 30%, #ffd58a, #f5a623 45%, #8a4b00 100%); box-shadow: 0 0 24px rgba(245,166,35,.45); flex: none; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0; letter-spacing: -.01em; }
+  h1 small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: 2px; }
+  .lead { color: var(--muted); margin: 14px 0 22px; max-width: 760px; }
+  .lead b { color: var(--text); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } aside { position: static; } }
+  @media (max-width: 520px) { .wrap { padding: 18px 10px 36px; } .stage { padding: 4px; border-radius: 14px; } h1 { font-size: 22px; } }
+  .stage { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+  glow-floorplan-card { display: block; }
+  aside { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; position: sticky; top: 16px; }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  aside section + section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .time { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .time output { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .time span { color: var(--muted); font-size: 13px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button.b { background: #232833; color: var(--text); border: 1px solid #313744; border-radius: 10px; padding: 9px 10px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+  button.b:hover { border-color: #4a5263; }
+  button.b.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button.b.wide { grid-column: 1 / -1; }
+  ul.tips { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  ul.tips li { margin: 4px 0; }
+  ul.tips b { color: var(--text); font-weight: 600; }
+  .cta { display: block; text-align: center; background: var(--accent); color: #1a1205; font-weight: 700; text-decoration: none; padding: 11px; border-radius: 10px; margin-top: 4px; }
+  .cta + .cta { background: transparent; color: var(--text); border: 1px solid #3a4150; font-weight: 600; margin-top: 8px; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); opacity: 0; background: #232833; border: 1px solid #3a4150; color: var(--text); padding: 10px 16px; border-radius: 12px; font-size: 14px; transition: .25s; pointer-events: none; max-width: 90vw; z-index: 10; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 26px; }
+  footer a, .lead a { color: var(--text); }
+</style>
+<script>
+  // Stand-ins for the elements Home Assistant normally provides.
+  customElements.define('ha-card', class extends HTMLElement {
+    connectedCallback() { Object.assign(this.style, { display: 'block', borderRadius: '12px', background: 'var(--ha-card-background)', overflow: 'hidden' }); }
+  });
+  const GLYPH = { 'mdi:string-lights': '✨', 'mdi:airplane': '✈' };
+  customElements.define('ha-icon', class extends HTMLElement {
+    static get observedAttributes() { return ['icon']; }
+    attributeChangedCallback() { this.render(); }
+    connectedCallback() { this.render(); }
+    render() { const g = GLYPH[this.getAttribute('icon')] || '●'; this.innerHTML = `<span style="display:inline-block;width:26px;height:26px;border-radius:50%;background:currentColor;font-size:14px;line-height:26px;text-align:center">${g}</span>`; }
+  });
+</script>
+<script src="../glow-floorplan-card.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true"></div>
+    <h1>Glow Floorplan Card <small>Live demo · a 2D/3D floor plan for Home Assistant, lit by your real lamps</small></h1>
+  </header>
+  <p class="lead">This is <b>the real card</b> running in your browser with a simulated Home Assistant – nothing to install. <b>Tap a lamp</b> to switch it, <b>drag sideways</b> to turn the house, pinch or Ctrl + scroll to zoom, and switch between <b>Home</b> and <b>Outside</b> above the plan.</p>
+
+  <div class="grid">
+    <div class="stage"><glow-floorplan-card id="card"></glow-floorplan-card></div>
+
+    <aside>
+      <section>
+        <h2>Time of day</h2>
+        <div class="time"><output id="clock">22:00</output><span id="sunlbl">Sun down</span></div>
+        <input id="hour" type="range" min="5" max="23.5" step="0.25" value="22" aria-label="Time of day">
+      </section>
+      <section>
+        <h2>Try it</h2>
+        <div class="btns">
+          <button class="b" id="allOn">💡 All lights</button>
+          <button class="b" id="party">🎨 Colours</button>
+          <button class="b" id="garage">🚪 Garage door</button>
+          <button class="b" id="blinds">🪟 Blinds</button>
+          <button class="b" id="car">🚗 Wagon home</button>
+          <button class="b" id="charge">⚡ Charging</button>
+          <button class="b wide" id="tv">📺 TV</button>
+        </div>
+      </section>
+      <section>
+        <h2>Worth trying</h2>
+        <ul class="tips">
+          <li>Move the time slider to <b>13:00</b> – sunlight falls through the windows and moves with the sun.</li>
+          <li>Tap a <b>room</b> to switch all its lamps at once.</li>
+          <li>Close the <b>blinds</b> in daytime and watch the sunlight shrink.</li>
+          <li>Switch to <b>2D</b> for the classic plan with depth.</li>
+        </ul>
+      </section>
+      <section>
+        <a class="cta" href="https://github.com/DanielMikkelsen99/glow-floorplan-card" target="_blank" rel="noopener">Get it on GitHub</a>
+        <a class="cta" href="https://my.home-assistant.io/redirect/hacs_repository/?owner=DanielMikkelsen99&amp;repository=glow-floorplan-card&amp;category=plugin" target="_blank" rel="noopener">Add to HACS</a>
+      </section>
+    </aside>
+  </div>
+
+  <footer>Version <span id="ver"></span> · Your own home is drawn in the card's visual editor – or let your robot vacuum's map draw it for you with <a href="https://github.com/DanielMikkelsen99/glow-vacuum-map" target="_blank" rel="noopener">Glow Vacuum Map</a>. Everything here is simulated; no data leaves your browser.</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const CFG = {"home":{"rooms":[{"name":"Sunroom","points":[[618,505],[772,505],[772,738],[618,738]],"label":[695,655]},{"name":"Bedroom","points":[[290,110],[583,110],[583,325],[290,325]],"label":[440,135],"entity":"light.bedroom_ceiling"},{"name":"Kids","points":[[155,72],[275,72],[275,240],[155,240]],"label":[212,166],"entity":"light.kids_room","motion":["binary_sensor.kids_motion"]},{"name":"Dining","points":[[275,348],[597,348],[597,525],[260,525],[260,610],[110,610],[110,265],[275,265]],"label":[210,330],"entity":"light.dining_room","motion":["binary_sensor.dining_motion"]},{"name":"Living","points":[[260,525],[597,525],[597,910],[260,910]],"label":[430,880],"entity":"light.living_room","motion":["binary_sensor.living_room_motion"]},{"name":"Kitchen","points":[[255,938],[560,938],[560,1150],[255,1150]],"label":[405,1090],"entity":"light.kitchen","motion":["binary_sensor.kitchen_motion"]},{"name":"Hall","points":[[100,625],[245,625],[245,985],[100,985]],"label":[170,880],"motion":["binary_sensor.hallway_motion"]},{"name":"WC","points":[[100,1015],[225,1015],[225,1182],[100,1182]],"label":[160,1110]}],"devices":[{"entity":"switch.kids_lamp","x":242,"y":105,"icon":"mdi:airplane","glow":true},{"entity":"sensor.living_room_temperature","x":480,"y":585,"type":"label"},{"entity":"sensor.hallway_temperature","x":170,"y":765,"type":"label"},{"entity":"switch.christmas_lights","x":60,"y":156,"icon":"mdi:string-lights","glow":true,"glow_color":[255,170,80]}],"doors":[{"type":"door","line":[100,760,100,840]},{"type":"window","line":[597,600,597,690]},{"type":"window","line":[380,110,480,110],"leaves":2}],"openings":[{"line":[272,525,584,525]},{"line":[260,513,260,610],"dashed":false}],"furniture":[{"type":"double_bed","x":362,"y":125},{"type":"nightstand","x":318,"y":128,"light":"light.bed_left"},{"type":"nightstand","x":514,"y":128},{"type":"table_lamp","x":522,"y":134,"light":"light.bed_right"},{"type":"dresser","x":300,"y":270},{"type":"crib","x":160,"y":85},{"type":"dining_table","x":360,"y":380},{"type":"pendant_bar","x":375,"y":413,"w":140,"shade":"woven","light":"light.dining_table"},{"type":"bookshelf","x":130,"y":330,"rotation":90},{"type":"plant","x":140,"y":470},{"type":"rug","x":390,"y":640,"w":185,"h":130},{"type":"sofa_corner","x":395,"y":625,"rotation":180},{"type":"coffee_table","x":420,"y":700},{"type":"floor_lamp","x":300,"y":560,"light":"light.corner"},{"type":"pendant_globe","x":455,"y":690,"shade":"paper","light":"light.living_globe"},{"type":"pendant_globe","x":520,"y":600,"shade":"slats","light":"light.living_slats"},{"type":"pendant_dome","x":150,"y":140,"shade":"fabric","finish":"natural","light":"light.kids"},{"type":"tv","x":400,"y":890,"rotation":180,"entity":"media_player.tv"},{"type":"kitchen_counter","x":270,"y":1085,"light":"light.kitchen_led"},{"type":"kitchen_island","x":300,"y":990,"light":"light.island_led"},{"type":"bar_stool","x":280,"y":1030},{"type":"bar_stool","x":330,"y":1030},{"type":"spot","x":480,"y":960,"light":"light.kitchen_spot"},{"type":"spot","x":520,"y":960,"light":"light.kitchen_spot"},{"type":"toilet","x":175,"y":1110,"rotation":90},{"type":"washbasin","x":125,"y":1110,"rotation":180},{"type":"shower_cabin","x":115,"y":960},{"type":"sofa_3","x":640,"y":520,"rotation":90},{"type":"plant","x":720,"y":690}]},"out":{"rooms":[{"name":"Stue","points":[[100,100],[500,100],[500,420],[100,420]],"floor":"wood"},{"name":"Garage","points":[[500,100],[780,100],[780,540],[500,540]],"floor":"tiles"}],"doors":[{"type":"garage","line":[550,540,730,540],"entity":"cover.garage"},{"type":"window","line":[180,420,280,420],"swing":0,"blind":"roller","cover":"cover.roller"},{"type":"window","line":[330,420,430,420],"swing":0,"blind":"venetian","cover":"cover.venetian"},{"type":"window","line":[100,180,100,300],"swing":0},{"type":"door","line":[460,100,410,100]}],"furniture":[{"type":"sofa_3","x":160,"y":140},{"type":"coffee_table","x":230,"y":250},{"type":"floor_lamp","x":440,"y":150,"light":"light.stue"},{"type":"wall_lantern","x":470,"y":432,"light":"light.ude1"},{"type":"wall_updown","x":113,"y":432,"light":"light.ude2"},{"type":"wall_updown","x":752,"y":552,"light":"light.ude3"},{"type":"car_suv","x":520,"y":215,"rotation":270,"color":"blue","entity":"device_tracker.bil","charging":"binary_sensor.lader"},{"type":"car_wagon","x":90,"y":560,"color":"silver","entity":"device_tracker.bil2"}]},"lamps":[["light.living_globe",{"color_temp_kelvin":2700,"brightness":210}],["light.living_slats",{"color_temp_kelvin":2600,"brightness":200}],["light.corner",{"rgb_color":[255,120,60],"brightness":190}],["media_player.tv",null],["light.dining_table",{"color_temp_kelvin":2700,"brightness":235}],["light.kitchen_spot",{"color_temp_kelvin":4000,"brightness":255}],["light.kitchen_led",{"rgb_color":[80,140,255],"brightness":255}],["light.island_led",{"rgb_color":[80,140,255],"brightness":255}],["light.kids",{"color_temp_kelvin":2500,"brightness":140}],["light.bed_left",{"color_temp_kelvin":2700,"brightness":160}],["light.bed_right",{"color_temp_kelvin":2400,"brightness":120}]],"version":"1.18.0"};
+const card = document.getElementById('card');
+const $ = (id) => document.getElementById(id);
+
+// ---------- simulated Home Assistant ----------
+const LAMP_ON = Object.fromEntries(CFG.lamps.filter(([id, a]) => a).map(([id, a]) => [id, a]));
+const states = {};
+const set = (id, state, attributes = {}) => (states[id] = { entity_id: id, state, attributes, last_changed: new Date().toISOString() });
+const lightOn = (id, extra) => set(id, 'on', { ...(LAMP_ON[id] || { brightness: 210, color_temp_kelvin: 2700 }), ...(extra || {}) });
+const lightOff = (id) => set(id, 'off');
+const ALL_LIGHTS = [...new Set([
+  ...CFG.home.furniture.filter((f) => f.light).map((f) => f.light),
+  ...CFG.out.furniture.filter((f) => f.light).map((f) => f.light),
+])];
+// Start in the evening with the home lit.
+ALL_LIGHTS.forEach((id) => lightOn(id));
+set('media_player.tv', 'playing');
+set('switch.christmas_lights', 'on');
+set('switch.kids_lamp', 'off');
+set('sensor.living_room_temperature', '21.4', { unit_of_measurement: '°C', device_class: 'temperature' });
+set('sensor.hallway_temperature', '19.8', { unit_of_measurement: '°C', device_class: 'temperature' });
+set('cover.garage', 'closed', { current_position: 0 });
+set('cover.roller', 'open', { current_position: 100 });
+set('cover.venetian', 'open', { current_position: 100, current_tilt_position: 100 });
+set('device_tracker.bil', 'home');
+set('device_tracker.bil2', 'not_home');
+set('binary_sensor.lader', 'on');
+
+let hour = 22;
+function sunAt(h) {
+  // A simple Danish-summer-ish sun: up 05:30, high in the south at 13:30, down 21:30.
+  const t = (h - 5.5) / 16; // 0 at sunrise, 1 at sunset
+  const el = Math.sin(Math.PI * t) * 52 - (t < 0 || t > 1 ? 8 : 0);
+  const az = 50 + t * 260;
+  return { elevation: Math.round(el * 10) / 10, azimuth: Math.round(az) };
+}
+function updateSun() {
+  const s = sunAt(hour);
+  set('sun.sun', s.elevation > 0 ? 'above_horizon' : 'below_horizon', s);
+  const hh = Math.floor(hour), mm = Math.round((hour - hh) * 60);
+  $('clock').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  $('sunlbl').textContent = s.elevation > 0 ? `Sun ${Math.round(s.elevation)}° up` : 'Sun down';
+}
+
+let raf = 0;
+function push() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0;
+    card.hass = hass();
+    syncButtons();
+  });
+}
+function hass() {
+  return {
+    states: { ...states },
+    language: 'en', locale: { language: 'en' },
+    user: { id: 'demo', name: 'Demo', is_admin: false },
+    themes: { darkMode: true },
+    callService: async (domain, service, data) => { callService(domain, service, data); },
+    callWS: async () => ({}),
+  };
+}
+
+// Covers move smoothly, like a real motor.
+const moving = {};
+function moveCover(id, target, tiltTarget) {
+  clearInterval(moving[id]);
+  moving[id] = setInterval(() => {
+    const a = { ...states[id].attributes };
+    const p = a.current_position ?? 0;
+    const step = id === 'cover.garage' ? 4 : 6;
+    a.current_position = p < target ? Math.min(target, p + step) : Math.max(target, p - step);
+    if (tiltTarget !== undefined && a.current_tilt_position !== undefined) {
+      const tp = a.current_tilt_position;
+      a.current_tilt_position = tp < tiltTarget ? Math.min(tiltTarget, tp + step) : Math.max(tiltTarget, tp - step);
+    }
+    const done = a.current_position === target && (tiltTarget === undefined || a.current_tilt_position === undefined || a.current_tilt_position === tiltTarget);
+    set(id, done ? (a.current_position > 0 ? 'open' : 'closed') : (a.current_position < target ? 'opening' : 'closing'), a);
+    if (done) clearInterval(moving[id]);
+    push();
+  }, 60);
+}
+const coverOpen = (id) => (states[id].attributes.current_position ?? 0) > 0;
+function toggleCover(id) {
+  const open = coverOpen(id) && !(states[id].state === 'closing');
+  moveCover(id, open ? 0 : 100, open ? 0 : 100);
+}
+
+function toggle(id) {
+  const st = states[id];
+  if (!st) return toast(`${id} is not part of this demo`);
+  const [domain] = id.split('.');
+  if (domain === 'cover') return toggleCover(id);
+  if (domain === 'light') st.state === 'on' ? lightOff(id) : lightOn(id);
+  else if (domain === 'media_player') set(id, st.state === 'off' ? 'playing' : 'off');
+  else if (domain === 'switch' || domain === 'binary_sensor') set(id, st.state === 'on' ? 'off' : 'on');
+  else if (domain === 'device_tracker') set(id, st.state === 'home' ? 'not_home' : 'home');
+  push();
+}
+function callService(domain, service, data) {
+  const ids = [].concat((data && data.entity_id) || []);
+  ids.forEach((id) => {
+    const on = service === 'turn_on';
+    if (service === 'toggle') return toggle(id);
+    if (id.startsWith('light.')) on ? lightOn(id) : lightOff(id);
+    else if (states[id]) set(id, on ? (id.startsWith('media_player') ? 'playing' : 'on') : 'off');
+  });
+  push();
+}
+card.addEventListener('hass-action', (e) => {
+  const { config, action } = e.detail || {};
+  const a = config && config[`${action}_action`];
+  if (!a) return;
+  const id = a.entity || (a.target && a.target.entity_id) || config.entity;
+  if (a.action === 'toggle' || (action === 'tap' && /^(media_player|device_tracker|binary_sensor)\./.test(id || ''))) return toggle(id);
+  if (a.action === 'call-service' || a.action === 'perform-action') {
+    const [d, s] = (a.perform_action || a.service || '').split('.');
+    return callService(d, s, { entity_id: (a.target && a.target.entity_id) || (a.data && a.data.entity_id) || id });
+  }
+  if (a.action === 'more-info') {
+    const st = states[id];
+    const attrs = st ? Object.entries(st.attributes).filter(([k]) => !k.startsWith('friendly')).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(',') : v}`).join(' · ') : '';
+    return toast(`<b>${id}</b> – ${st ? st.state : 'unknown'}${attrs ? ' · ' + attrs : ''}<br><span style="color:var(--muted)">In Home Assistant this opens the details dialog.</span>`, 3500);
+  }
+});
+let tt;
+function toast(html, ms = 2200) {
+  const t = $('toast'); t.innerHTML = html; t.classList.add('show');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// ---------- side panel ----------
+$('hour').addEventListener('input', (e) => { hour = Number(e.target.value); updateSun(); push(); });
+$('allOn').onclick = () => {
+  const anyOn = ALL_LIGHTS.some((id) => states[id].state === 'on');
+  ALL_LIGHTS.forEach((id) => (anyOn ? lightOff(id) : lightOn(id)));
+  push();
+};
+let party = false;
+$('party').onclick = () => {
+  party = !party;
+  const pal = [[255, 70, 140], [80, 140, 255], [130, 255, 120], [180, 90, 255], [255, 150, 40], [40, 220, 230]];
+  ALL_LIGHTS.forEach((id, i) => {
+    if (party) set(id, 'on', { rgb_color: pal[i % pal.length], brightness: 230 });
+    else lightOn(id);
+  });
+  push();
+};
+$('garage').onclick = () => toggleCover('cover.garage');
+$('blinds').onclick = () => { toggleCover('cover.roller'); toggleCover('cover.venetian'); };
+$('car').onclick = () => toggle('device_tracker.bil2');
+$('charge').onclick = () => toggle('binary_sensor.lader');
+$('tv').onclick = () => toggle('media_player.tv');
+function syncButtons() {
+  $('allOn').classList.toggle('on', ALL_LIGHTS.some((id) => states[id].state === 'on'));
+  $('party').classList.toggle('on', party);
+  $('garage').classList.toggle('on', coverOpen('cover.garage'));
+  $('blinds').classList.toggle('on', (states['cover.roller'].attributes.current_position ?? 100) < 100);
+  $('car').classList.toggle('on', states['device_tracker.bil2'].state === 'home');
+  $('charge').classList.toggle('on', states['binary_sensor.lader'].state === 'on');
+  $('tv').classList.toggle('on', states['media_player.tv'].state !== 'off');
+}
+
+// ---------- the card ----------
+card.setConfig({
+  type: 'custom:glow-floorplan-card',
+  view: '3d',
+  view_3d: { angle: 28 },
+  default_floor: 'Home',
+  floors: [
+    { name: 'Home', ...CFG.home },
+    { name: 'Outside', ...CFG.out },
+  ],
+});
+updateSun();
+card.hass = hass();
+syncButtons();
+$('ver').textContent = (window.__glowFloorplan && window.__glowFloorplan.VERSION) || CFG.version;
+</script>
+</body>
+</html>
