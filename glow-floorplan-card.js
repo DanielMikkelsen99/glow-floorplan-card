@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -90,6 +90,196 @@ const slug = (s) =>
 function fireEvent(node, type, detail) {
   node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
 }
+
+/* ---------- Kiosk and guest mode helpers ---------- */
+
+/** SHA-256 as hex (plain JS: crypto.subtle is missing on plain http). */
+function sha256(str) {
+  const bytes = new TextEncoder().encode(str);
+  const K = [];
+  const H = [];
+  const frac = (x) => ((x - Math.floor(x)) * 4294967296) >>> 0;
+  for (let n = 2, c = 0; c < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }
+    if (!prime) continue;
+    if (c < 8) H.push(frac(Math.sqrt(n)));
+    K.push(frac(Math.cbrt(n)));
+    c++;
+  }
+  const len = bytes.length;
+  const total = (((len + 9 + 63) >> 6) << 6);
+  const m = new Uint8Array(total);
+  m.set(bytes);
+  m[len] = 0x80;
+  const bits = len * 8;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(total - 4, bits >>> 0);
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < total; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+  }
+  return H.map((x) => x.toString(16).padStart(8, "0")).join("");
+}
+
+/** The stored form of a guest PIN (never the code itself). */
+const pinHash = (pin) => sha256(`glow-floorplan-pin:${String(pin)}`);
+
+/** What guests may control by default (garage = a garage door on the plan). */
+const GUEST_DEFAULT = ["light", "media_player", "climate", "cover", "fan", "scene"];
+const GUEST_CHOICES = [
+  ["light", "Lys"], ["media_player", "Musik og TV"], ["climate", "Varme"], ["cover", "Gardiner"], ["fan", "Ventilatorer"],
+  ["scene", "Scener"], ["script", "Scripts"], ["switch", "Kontakter"], ["vacuum", "Robotstøvsuger"], ["lock", "Låse"],
+  ["garage", "Garageport"], ["camera", "Kameraer"],
+];
+
+const WEATHER = {
+  "sunny": ["mdi:weather-sunny", "Sol"], "clear-night": ["mdi:weather-night", "Klart"], "partlycloudy": ["mdi:weather-partly-cloudy", "Delvis skyet"],
+  "cloudy": ["mdi:weather-cloudy", "Skyet"], "rainy": ["mdi:weather-rainy", "Regn"], "pouring": ["mdi:weather-pouring", "Skybrud"],
+  "snowy": ["mdi:weather-snowy", "Sne"], "snowy-rainy": ["mdi:weather-snowy-rainy", "Slud"], "fog": ["mdi:weather-fog", "Tåge"],
+  "windy": ["mdi:weather-windy", "Blæst"], "windy-variant": ["mdi:weather-windy-variant", "Blæst"], "lightning": ["mdi:weather-lightning", "Torden"],
+  "lightning-rainy": ["mdi:weather-lightning-rainy", "Torden og regn"], "hail": ["mdi:weather-hail", "Hagl"], "exceptional": ["mdi:alert-circle-outline", "Usædvanligt vejr"],
+};
+
+const ALARM_STATES = {
+  disarmed: "Frakoblet", armed_home: "Tilkoblet – hjemme", armed_away: "Tilkoblet – ude", armed_night: "Tilkoblet – nat",
+  armed_vacation: "Tilkoblet – ferie", armed_custom_bypass: "Tilkoblet", arming: "Tilkobler …", pending: "Venter …", disarming: "Frakobler …", triggered: "Udløst!",
+};
+
+/** Every shadow root under a node (bounded), to find Home Assistant's own sidebar and header. */
+function deepRoots(start, max = 6000) {
+  const out = [];
+  const stack = [start];
+  let n = 0;
+  while (stack.length && n < max) {
+    const r = stack.pop();
+    out.push(r);
+    for (const el of r.querySelectorAll("*")) {
+      n++;
+      if (el.shadowRoot) stack.push(el.shadowRoot);
+    }
+  }
+  return out;
+}
+
+/** A media player that can join others (MediaPlayerEntityFeature.GROUPING), e.g. Sonos. */
+const canGroup = (s) => !!(s && s.entity_id && s.entity_id.startsWith("media_player.") && ((Number(s.attributes.supported_features) || 0) & 524288));
+
+/**
+ * Wall height in plan units. The turnable 3D view can show the walls in full height
+ * (to the ceiling) or as a low edge (view_3d.walls: "full" | "low"); the 2D view keeps its own.
+ */
+function wallHeight(c, persp) {
+  const o = c.view_3d || {};
+  if (!persp && o.walls === "full") return Number(c.ceiling_height) > 0 ? Number(c.ceiling_height) : 190;
+  if (!persp && o.walls === "low") return 8;
+  return Number(o.wall_height) > 0 ? Number(o.wall_height) : 70;
+}
+
+/** Is a thermostat heating right now (its hvac_action, else "heat" below the set point)? */
+function isHeating(s) {
+  if (!s || !s.attributes) return false;
+  const a = s.attributes;
+  if (a.hvac_action) return a.hvac_action === "heating" || a.hvac_action === "preheating";
+  return s.state === "heat" && Number(a.current_temperature) < Number(a.temperature);
+}
+
+const isCooling = (s) => !!(s && s.attributes && (s.attributes.hvac_action === "cooling" || (!s.attributes.hvac_action && s.state === "cool")));
+
+const fmtTemp = (t) => (t === undefined || t === null || isNaN(Number(t)) ? "–" : Number(t).toLocaleString("da-DK", { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+
+/* ---------- Rooms linked to Home Assistant areas ---------- */
+
+const AREA_SENSOR_CLASSES = ["door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "moisture", "smoke", "gas", "carbon_monoxide"];
+const AREA_DOMAINS = ["light", "switch", "fan", "cover", "climate", "media_player", "vacuum", "lawn_mower", "lock", "camera", "humidifier",
+  "water_heater", "valve", "siren", "binary_sensor", "sensor"];
+const MOTION_CLASSES = ["motion", "occupancy", "presence"];
+
+/** The Home Assistant area a room belongs to: chosen in the editor, else the area with the same name. */
+function roomArea(hass, room) {
+  if (!hass || !hass.areas || !room || room.area === "none") return null;
+  if (room.area) return hass.areas[room.area] ? room.area : null;
+  const want = canonRoom(room.name);
+  const hit = Object.values(hass.areas).find((a) => canonRoom(a.name) === want || (a.aliases || []).some((al) => canonRoom(al) === want));
+  return hit ? hit.area_id : null;
+}
+
+/** Every entity id already used somewhere on the plan (all floors). */
+function placedEntities(c) {
+  const ids = new Set();
+  for (const f of c.floors || [c]) {
+    (f.devices || []).forEach((d) => d.entity && ids.add(d.entity));
+    (f.furniture || []).forEach((p) => ["light", "entity", "charging", "battery", "range", "climate", "defrost"].forEach((k) => p[k] && ids.add(p[k])));
+    (f.doors || []).forEach((d) => ["sensor", "cover", "entity"].forEach((k) => d[k] && ids.add(d[k])));
+    (f.rooms || []).forEach((r) => {
+      (r.motion || []).forEach((m) => ids.add(m));
+      if (r.entity) ids.add(r.entity);
+      if (r.heating) ids.add(r.heating);
+    });
+  }
+  return ids;
+}
+
+/** The useful entities of an area that are not on the plan yet: [{id, name, motion}]. */
+function areaSuggestions(hass, c, areaId) {
+  if (!hass || !hass.entities || !areaId) return [];
+  const used = placedEntities(c);
+  const out = [];
+  for (const e of Object.values(hass.entities)) {
+    const id = e.entity_id;
+    const dom = domainOf(id);
+    if (!AREA_DOMAINS.includes(dom) || used.has(id) || e.hidden || e.entity_category) continue;
+    const area = e.area_id || (e.device_id && hass.devices && hass.devices[e.device_id] && hass.devices[e.device_id].area_id);
+    if (area !== areaId) continue;
+    const st = hass.states[id];
+    if (!st) continue;
+    const dc = st.attributes.device_class;
+    if (dom === "binary_sensor" && !AREA_SENSOR_CLASSES.includes(dc)) continue;
+    if (dom === "sensor" && !["temperature", "humidity"].includes(dc)) continue;
+    out.push({ id, name: st.attributes.friendly_name || id, motion: dom === "binary_sensor" && MOTION_CLASSES.includes(dc) });
+  }
+  const order = (x) => (x.motion ? 99 : AREA_DOMAINS.indexOf(domainOf(x.id)));
+  return out.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+}
+
+/** Free spots inside a room for new icons, spread out from its middle. */
+function spotsInRoom(room, n, taken = []) {
+  const pts = room.points;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const [cx, cy] = pointInPolygon(...polyCentroid(pts), pts) ? polyCentroid(pts) : [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const step = 44;
+  const out = [];
+  const free = (x, y) => pointInPolygon(x, y, pts) && ![...taken, ...out].some(([a, b]) => Math.hypot(a - x, b - y) < step * 0.8);
+  for (let ring = 0; out.length < n && ring < 12; ring++) {
+    for (let i = -ring; i <= ring && out.length < n; i++)
+      for (let j = -ring; j <= ring && out.length < n; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+        const x = Math.round(cx + i * step);
+        const y = Math.round(cy + j * step);
+        if (free(x, y)) out.push([x, y]);
+      }
+  }
+  while (out.length < n) out.push([Math.round(cx), Math.round(cy)]);
+  return out;
+}
+
+const listOf = (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []).map((x) => String(x).trim()).filter(Boolean);
 
 /** Kelvin to approximate RGB (Tanner Helland). */
 function kelvinToRgb(k) {
@@ -405,6 +595,8 @@ const FURNITURE = {
   stairs: { name: "Trappe op", w: 80, h: 230, z: 95, stairs: true },
   stairs_down: { name: "Trappe ned", w: 80, h: 230, z: 40, down: true, depth: 110 },
   tv: { name: "Fjernsyn", w: 120, h: 12, z: 70, tv: true },
+  radiator: { name: "Radiator", w: 80, h: 10, z: 60, radiator: true, climate: true },
+  air_conditioner: { name: "Aircondition (vægenhed)", w: 85, h: 22, z: 18, ac: true, climate: true },
   nightstand: { name: "Natbord", w: 42, h: 38, z: 48 },
   bathtub: { name: "Badekar", w: 70, h: 160, z: 50 },
   sink: { name: "Håndvask", w: 55, h: 42, z: 72 },
@@ -450,6 +642,7 @@ const FURNITURE_GROUPS = [
   ["Soveværelse", ["single_bed", "double_bed", "crib", "nightstand", "dresser", "cabinet"]],
   ["Køkken & spisestue", ["kitchen_counter", "counter", "kitchen_island", "fridge", "bar_stool", "dining_table", "bench"]],
   ["Bad & bryggers", ["toilet", "shower", "shower_cabin", "bathtub", "sink", "washbasin", "washing_machine", "dryer"]],
+  ["Varme & køling", ["radiator", "air_conditioner"]],
   ["Kontor & andet", ["desk", "desk_simple", "office_chair", "stairs", "stairs_down"]],
   ["Ude & biler", ["wall_updown", "wall_lantern", "car_sedan", "car_wagon", "car_suv"]],
 ];
@@ -518,6 +711,35 @@ function carHome(s) {
 /** Is a car charging? From a binary_sensor (on) or a sensor/select saying charging. */
 function carCharging(s) {
   return !!s && (s.state === "on" || /charg|lader|lade/i.test(s.state) && !/not|ikke|dis|complete|full/i.test(s.state));
+}
+
+/**
+ * The entities of an (electric) car: battery, range, charging, cabin climate, defrost and extra
+ * controls. Set in the editor, else found among the entities of the car's own device.
+ */
+function carEntities(hass, f) {
+  const out = { battery: f.battery, range: f.range, charging: f.charging, climate: f.climate, cabin: f.cabin, defrost: f.defrost, controls: listOf(f.controls) };
+  const E = hass && hass.entities;
+  if (!E || f.auto === false) return out;
+  const devs = new Set([f.entity, f.charging, f.climate, f.battery, f.range].filter(Boolean).map((id) => E[id] && E[id].device_id).filter(Boolean));
+  if (!devs.size) return out;
+  const ents = Object.values(E).filter((e) => devs.has(e.device_id) && !e.hidden && hass.states[e.entity_id]);
+  const txt = (e) => `${e.entity_id} ${hass.states[e.entity_id].attributes.friendly_name || ""}`.toLowerCase();
+  const find = (dom, test) => {
+    const e = ents.find((x) => domainOf(x.entity_id) === dom && test(x, hass.states[x.entity_id]));
+    return e && e.entity_id;
+  };
+  out.battery = out.battery || find("sensor", (e, st) => st.attributes.device_class === "battery" && !/12v|key|nøgle/.test(txt(e)));
+  out.range = out.range || find("sensor", (e, st) => /range|rækkevidde|reichweite|räckvidd/.test(txt(e)) && (st.attributes.device_class === "distance" || /km|mi/.test(st.attributes.unit_of_measurement || "")));
+  out.charging = out.charging || find("binary_sensor", (e, st) => st.attributes.device_class === "battery_charging" || /charging|lader/.test(txt(e)))
+    || find("sensor", (e) => /charging_state|charging state|ladestatus|charging_status/.test(txt(e)));
+  out.climate = out.climate || find("climate", () => true);
+  out.cabin = out.cabin || find("sensor", (e, st) => st.attributes.device_class === "temperature" && /cabin|inside|interior|kabine|indvendig|innen/.test(txt(e)));
+  out.defrost = out.defrost || find("switch", (e) => /defrost|window_heat|windowheat|defog|demist|afis|rudevarme/.test(txt(e)))
+    || find("button", (e) => /defrost|window_heat|defog|demist|afis|rudevarme/.test(txt(e)));
+  // Without chosen controls: the car's locks and hatches (doors, boot, charge port).
+  if (!out.controls.length) out.controls = ents.filter((e) => ["lock", "cover"].includes(domainOf(e.entity_id)) && !e.entity_category).map((e) => e.entity_id);
+  return out;
 }
 
 /** The 3D parts of a car (front towards +x), as furniture3dParts boxes. */
@@ -1211,6 +1433,18 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       out.push(`<circle cx="${w / 2}" cy="10" r="4" fill="${q.fur}"/>`);
       break;
     }
+    case "air_conditioner": {
+      // Seen from above: a white wall unit with its air outlet along the front.
+      out.push(R(0, 0, w, h, "#f4f5f6", 5));
+      out.push(L(w * 0.08, h - 4, w * 0.92, h - 4, `stroke-opacity="0.6"`));
+      break;
+    }
+    case "radiator": {
+      // Seen from above: a white panel with its fins.
+      out.push(R(0, 0, w, h, "#eef0f2", 2));
+      for (let x = 6; x < w - 3; x += 6) out.push(L(x, 1.5, x, h - 1.5, `stroke-opacity="0.45"`));
+      break;
+    }
     case "tv":
       // Seen from above: a thin dark panel; the screen faces y = h.
       out.push(R(0, 0, w, h, q.screen, 2));
@@ -1383,6 +1617,12 @@ function furnitureLocalToWorld(f, w, h, lx, ly) {
 }
 
 /** World corners of a piece (clockwise from its local top-left). */
+/** The middle of a piece on the plan. */
+function furnitureCenter(f) {
+  const [w, h] = furnitureSize(f);
+  return [f.x + w / 2, f.y + h / 2];
+}
+
 function furnitureCorners(f, w, h) {
   const a = ((Number(f.rotation) || 0) * Math.PI) / 180;
   const cx = f.x + w / 2;
@@ -1432,6 +1672,97 @@ const STYLES = `
   .qp .qcam { border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; display: flex; }
   .qp .qcam > * { width: 100%; height: 100%; object-fit: contain; }
   .qp ha-icon { --mdc-icon-size: 18px; }
+  .kiosk { position: fixed; inset: 0; z-index: 8; display: flex; box-sizing: border-box; overflow: hidden;
+    background: var(--gfp-kiosk-bg, var(--primary-background-color, #12151c)); color: var(--primary-text-color); font-family: var(--ha-font-family-body, Roboto, Helvetica, Arial, sans-serif); }
+  .kiosk .kmain { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 22px 10px 16px 26px; box-sizing: border-box; }
+  .kiosk .khead { display: flex; align-items: flex-end; gap: 18px; margin-bottom: 8px; }
+  .kiosk .kclock { font-size: 64px; font-weight: 300; letter-spacing: -2px; line-height: 1; user-select: none; -webkit-user-select: none; }
+  .kiosk .kdate { padding-bottom: 6px; color: var(--secondary-text-color); font-size: 17px; line-height: 1.35; }
+  .kiosk .kdate ha-icon { --mdc-icon-size: 18px; vertical-align: -3px; }
+  .kiosk .kfill { flex: 1; }
+  .kiosk .khead .floorbar { margin-bottom: 6px; padding: 4px; border-radius: 999px; background: var(--card-background-color, rgba(127,127,127,.12)); }
+  .kiosk .khead .floorbar button { font-size: 14px; padding: 8px 16px; }
+  .kiosk .kbadge { margin-bottom: 10px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #ff9f0a; color: #2a1a00; }
+  .kiosk .klock { margin-bottom: 6px; border: 0; cursor: pointer; width: 44px; height: 44px; border-radius: 50%; color: inherit;
+    background: var(--card-background-color, rgba(127,127,127,.12)); display: inline-flex; align-items: center; justify-content: center; }
+  .kiosk .klock.on { background: #ff9f0a; color: #2a1a00; }
+  .kiosk .kplan { flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; position: relative; }
+  .kiosk .kplan > ha-card { background: transparent; box-shadow: none; border: 0; --gfp-card-bg: transparent; --ha-card-background: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0; }
+  .kiosk .kplan .toolbar { position: absolute; top: 0; right: 0; z-index: 2; }
+  .kiosk .kside { width: 300px; flex: none; padding: 26px 26px 18px 6px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; overflow-y: auto; }
+  .kiosk .ksec { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--secondary-text-color); font-weight: 700; margin-top: 8px; }
+  .kiosk .kscenes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kiosk .kscene { font: inherit; font-weight: 600; font-size: 15px; border: 0; cursor: pointer; color: inherit; padding: 16px 8px; border-radius: 18px;
+    background: var(--card-background-color, rgba(127,127,127,.12)); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .kiosk .kscene ha-icon { --mdc-icon-size: 28px; }
+  .kiosk .kscene:active { transform: scale(.97); }
+  .kiosk .kscene:disabled { opacity: .35; cursor: default; }
+  .kiosk .kchip { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; font-size: 15px; background: var(--card-background-color, rgba(127,127,127,.12)); }
+  .kiosk .kchip i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .kiosk .kchip span { flex: 1; min-width: 0; }
+  .kiosk .kchip button { font: inherit; font-size: 13px; font-weight: 600; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer;
+    color: var(--card-background-color, #fff); background: var(--primary-text-color, #222); }
+  .kiosk .kgrow { flex: 1; min-height: 6px; }
+  .kiosk .kalarm { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-radius: 18px; background: var(--card-background-color, rgba(127,127,127,.12)); }
+  .kiosk .kalarm small { display: block; color: var(--secondary-text-color); font-size: 13px; }
+  .kiosk .kalarm.trig { background: #ff3b30; color: #fff; }
+  .kiosk .kalarm.trig small { color: #fff; }
+  .kiosk .kalarm button { font: inherit; font-weight: 700; font-size: 13px; border: 0; border-radius: 999px; padding: 9px 14px; cursor: pointer;
+    color: var(--card-background-color, #fff); background: var(--primary-text-color, #222); }
+  .kiosk .kalert { position: absolute; inset: 0; z-index: 12; background: rgba(200,20,20,.94); color: #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 30px; cursor: pointer; animation: gfp-alert 1.2s ease-in-out infinite alternate; }
+  .kiosk .kalert ha-icon { --mdc-icon-size: 96px; }
+  .kiosk .kalert b { font-size: 44px; }
+  .kiosk .kalert span { font-size: 18px; opacity: .85; }
+  @keyframes gfp-alert { from { background: rgba(200,20,20,.94); } to { background: rgba(150,10,10,.94); } }
+  .kiosk .kdim { position: absolute; inset: 0; z-index: 11; background: rgba(0,0,0,.72); transition: opacity 1.5s; }
+  .kiosk .kpin { position: absolute; inset: 0; z-index: 13; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+  .kiosk .kpad { width: 300px; padding: 22px; border-radius: 24px; background: var(--card-background-color, #222); display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  .kiosk .kpad b { font-size: 18px; }
+  .kiosk .kpad .dots { display: flex; gap: 12px; height: 16px; }
+  .kiosk .kpad .dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--primary-text-color); opacity: .85; }
+  .kiosk .kpad .err { color: #ff453a; font-size: 14px; min-height: 18px; }
+  .kiosk .kpad .err.shake { animation: gfp-shake .35s; }
+  @keyframes gfp-shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  .kiosk .kpad .keys { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; }
+  .kiosk .kpad .keys button { font: inherit; font-size: 24px; height: 64px; border: 0; border-radius: 50%; cursor: pointer; color: inherit;
+    background: color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
+  .kiosk .kpad .keys button:active { background: color-mix(in srgb, var(--primary-text-color) 25%, transparent); }
+  .kiosk .kpad .kcancel { font: inherit; border: 0; background: none; color: var(--secondary-text-color); cursor: pointer; padding: 6px; }
+  .gtoast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 14; padding: 10px 16px; border-radius: 999px;
+    background: rgba(20,24,34,.9); color: #fff; font-size: 14px; pointer-events: none; display: flex; align-items: center; gap: 8px; }
+  .gtoast ha-icon { --mdc-icon-size: 18px; }
+  @media (max-aspect-ratio: 1/1) {
+    .kiosk { flex-direction: column; }
+    .kiosk .kside { width: auto; padding: 0 20px 18px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; max-height: 42vh; }
+    .kiosk .kside .ksec, .kiosk .kside .kscenes, .kiosk .kside .kgrow { grid-column: 1 / -1; }
+    .kiosk .kscenes { grid-template-columns: repeat(4, 1fr); }
+  }
+  .qp, .gtoast { z-index: 14; }
+  .dev .mnote { position: absolute; right: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #5ac8fa; color: #fff;
+    display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; box-shadow: 0 1px 4px rgba(0,0,0,.45); pointer-events: auto; }
+  .dev .mnote ha-icon { --mdc-icon-size: 14px; --gfp-icon-size: 14px; color: #fff !important; filter: none; }
+  .dev.mtarget { outline: 3px dashed #5ac8fa; outline-offset: 5px; border-radius: 50%; }
+  .dev.mhover { outline-style: solid; outline-width: 4px; }
+  .mghost { position: fixed; z-index: 15; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: #5ac8fa; color: #fff;
+    display: flex; align-items: center; justify-content: center; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+  .mghost ha-icon { --mdc-icon-size: 20px; }
+  .carchip { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; padding: 3px 8px; border-radius: 999px;
+    font: 600 11px/1.2 var(--ha-font-family-body, Roboto, Arial, sans-serif); color: #fff; background: rgba(20,24,34,.78); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+  .carchip.ch { background: rgba(30,140,70,.9); }
+  .carchip.low { background: rgba(200,50,40,.9); }
+  .qp .qcar { display: flex; align-items: baseline; gap: 10px; }
+  .qp .qcar b { font-size: 26px; }
+  .qp .qbar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); overflow: hidden; }
+  .qp .qbar i { display: block; height: 100%; background: #34c759; border-radius: 3px; }
+  .qp .qbar i.low { background: #ff453a; }
+  .heatpulse { animation: gfp-heat 3.2s ease-in-out infinite alternate; }
+  @keyframes gfp-heat { from { opacity: .7; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .heatpulse { animation: none; } }
+  .qp .qtemp b small { display: block; font-size: 11px; font-weight: 400; opacity: .65; }
+  .qp .qtemp button { font-size: 22px; min-width: 52px; }
+  .qp .qheat { color: #ff7a35; }
+  .qp .qcool { color: #4fb3ff; }
   .room-hit.vacsel { fill: color-mix(in srgb, var(--primary-color, #03a9f4) 28%, transparent) !important; stroke: var(--primary-color, #03a9f4); stroke-width: 3; }
   ha-card { overflow: hidden; background: var(--gfp-card-bg, var(--ha-card-background, var(--card-background-color))); }
   .wrap { position: relative; width: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
@@ -1678,8 +2009,10 @@ class Renderer {
    */
   ceil() {
     if (this.is3d && !this.opts.persp) {
-      const wallH = (this.c.view_3d || {}).wall_height ?? 70;
-      return Number(this.c.ceiling_height_3d) > 0 ? Number(this.c.ceiling_height_3d) : wallH + 35;
+      const wallH = wallHeight(this.c, false);
+      if (Number(this.c.ceiling_height_3d) > 0) return Number(this.c.ceiling_height_3d);
+      // Full-height walls: lamps hang from the ceiling (the wall tops); low walls: as usual above them.
+      return (this.c.view_3d || {}).walls === "full" ? wallH : (this.c.view_3d || {}).walls === "low" ? 105 : wallH + 35;
     }
     return Number(this.c.ceiling_height) > 0 ? Number(this.c.ceiling_height) : 190;
   }
@@ -1702,8 +2035,21 @@ class Renderer {
 
   /** Wall height in plan units, as the 3D views draw it. */
   wallH() {
-    const wh = Number((this.c.view_3d || {}).wall_height);
-    return wh > 0 ? wh : 70;
+    return wallHeight(this.c, !!this.opts.persp || !this.is3d);
+  }
+
+  /** Is this glass wall piece a floor-to-ceiling window? */
+  fullWindow(s) {
+    const mx = (s.a[0] + s.b[0]) / 2;
+    const my = (s.a[1] + s.b[1]) / 2;
+    return this.c.doors.some((d) => {
+      if (d.type !== "window" || !d.full) return false;
+      const [x1, y1, x2, y2] = d.line;
+      const dl = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const dist = Math.abs((mx - x1) * (y2 - y1) - (my - y1) * (x2 - x1)) / dl;
+      const tt = ((mx - x1) * (x2 - x1) + (my - y1) * (y2 - y1)) / (dl * dl);
+      return dist < (this.c.wall_width || 24) && tt > -0.05 && tt < 1.05;
+    });
   }
 
   /** Top of the highest furniture under (x, y) and below height zMax (0 = the floor). */
@@ -1877,6 +2223,12 @@ class Renderer {
       })
       .join("");
 
+    // Floor heating: a warm tint over the whole room while it heats.
+    c.rooms.forEach((r) => {
+      if (!r.heating || !isHeating(this.st(r.heating)) || r.points.length < 3) return;
+      out.glow.push(`<polygon class="heatfloor" pointer-events="none" points="${r.points.map((pt) => pt.join(",")).join(" ")}" fill="#ff7a35" fill-opacity="0.16"/>`);
+    });
+
     // Furniture: drawn on the floor in 2D; in 3D only the floor part (chairs) stays flat.
     c.furniture.forEach((f) => {
       const [w, h] = furnitureSize(f);
@@ -1889,10 +2241,22 @@ class Renderer {
         out.tvlight.push(`<g transform="${t}"><g class="tvflick"><polygon points="${cone}" fill="url(#tvl-${u})" filter="url(#cs-${u})"/></g>`
           + `<g class="tvtint"><polygon points="${cone}" fill="url(#tvw-${u})" filter="url(#cs-${u})"/></g></g>`);
       }
+      if (f.type === "air_conditioner" && f.entity && (isCooling(this.st(f.entity)) || isHeating(this.st(f.entity)))) {
+        // Cold (or warm) air blowing into the room from the front of the unit.
+        const cold = isCooling(this.st(f.entity));
+        const R2 = Math.max(70, w);
+        out.tvlight.push(`<g transform="${t}" pointer-events="none"><polygon class="heatpulse" points="${w * 0.1},${h} ${w * 0.9},${h} ${w / 2 + R2},${h + R2 * 1.1} ${w / 2 - R2},${h + R2 * 1.1}" fill="${cold ? "#4fb3ff" : "#ff6a2b"}" fill-opacity="0.26" filter="url(#cs-${u})"/></g>`);
+      }
+      if (f.type === "radiator" && f.entity && isHeating(this.st(f.entity))) {
+        // Warm air in front of the radiator (the side y = h).
+        const R2 = Math.max(60, w * 0.9);
+        out.tvlight.push(`<g transform="${t}" pointer-events="none"><ellipse class="heatpulse" cx="${w / 2}" cy="${h + R2 * 0.35}" rx="${R2}" ry="${R2 * 0.55}" fill="#ff6a2b" fill-opacity="0.32" filter="url(#cs-${u})"/></g>`);
+      }
       const fspec = FURNITURE[f.type] || {};
       const L = this.pieceLight(f);
       if (L && !isLampPiece(f) && L.on && !fspec.flat) out.glow.push(this.ledGlow(f, w, h, L));
       if (!this.edit && f.light && (isLampPiece(f) || !fspec.flat) && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
+      if (!this.edit && fspec.climate && f.entity && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
       if (fspec.lamp) {
         // Lamps are drawn as fixtures above the glow; in 3D they are built in svg3d.
         if (!this.is3d) out.lamps.push(`<g transform="${t}">${this.lamp2d(f, w, h, q, L)}</g>`);
@@ -2197,7 +2561,7 @@ class Renderer {
     const k = Math.sqrt(Math.max(0.05, 1 - s * s)); // how much height shows
     const cos = Math.cos(ang);
     const sin = Math.sin(ang);
-    const wallH = o.wall_height ?? 70;
+    const wallH = wallHeight(this.c, false);
     const proj = (x, y, z = 0) => [x * cos - y * sin, (x * sin + y * cos) * s - z * k];
     const depth = (x, y) => x * sin + y * cos;
     const matrix = (z = 0) => `matrix(${cos} ${sin * s} ${-sin} ${cos * s} 0 ${-z * k})`;
@@ -2841,7 +3205,7 @@ class Renderer {
     const iy = ny * sign;
     if (sun.toSun[0] * ix + sun.toSun[1] * iy >= 0) return ""; // the sun is on the room's side
     const v = this.view3d();
-    const zs = v.wallH * 0.32;
+    const zs = this.fullWindow(s) ? 0 : v.wallH * 0.32;
     let zt = v.wallH * 0.92;
     // A blind on this window: a roller blind shortens the patch from the window top, slats dim it.
     const win = this.c.doors.find((d) => {
@@ -2957,10 +3321,11 @@ class Renderer {
       const foot = [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]];
       let svg;
       if (s.kind === "glass") {
-        const sill = v.wallH * 0.32;
+        // Floor-to-ceiling windows have no sill.
+        const sill = this.fullWindow(s) ? 0 : v.wallH * 0.32;
         svg = this.prism(foot, 0, sill, wallCol) + this.prism(foot, sill, v.wallH, glassCol, { sideExtra: 'fill-opacity="0.45"', topExtra: 'fill-opacity="0.6"' });
       } else svg = this.prism(foot, 0, v.wallH, wallCol, { wall: true });
-      cast.push(shadowOf(foot, s.kind === "glass" ? v.wallH * 0.45 : v.wallH));
+      cast.push(shadowOf(foot, s.kind === "glass" ? (this.fullWindow(s) ? v.wallH * 0.08 : v.wallH * 0.45) : v.wallH));
       if (sun && s.kind === "glass") sunPatches.push(this.sunPatch(s, th, sun, sd));
       items.push({ d: v.depth((ax + bx) / 2, (ay + by) / 2), foot, z: v.wallH, svg });
     }
@@ -3030,6 +3395,22 @@ class Renderer {
       if (spec.inset) {
         const [l, t2, r2, b2] = spec.inset;
         corners = [[l, t2], [w - r2, t2], [w - r2, h - b2], [l, h - b2]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
+      }
+      if (spec.ac) {
+        // A wall unit high up under the ceiling; blue-tinted while it cools.
+        const st2 = f.entity && this.st(f.entity);
+        const col = isCooling(st2) ? { top: "#e6f3ff", side: "#d3e9ff", side2: "#bcdcfb", edge: "#7aa6cf" } : isHeating(st2) ? { top: "#fff0e6", side: "#ffe0cc", side2: "#f6cdb2", edge: "#c99a7c" } : { top: "#f6f7f8", side: "#e6e8eb", side2: "#d5d8dc", edge: "#98a0a8" };
+        const z1 = v.wallH * 0.95;
+        const z0 = Math.max(0, z1 - Math.max(10, z));
+        items.push({ d: v.depth(cx, cy), foot: corners, z: z1, svg: this.prism(corners, z0, z1, col) });
+        return;
+      }
+      if (spec.radiator) {
+        // Hangs a little above the floor; warm coloured while it heats.
+        const hot = f.entity && isHeating(this.st(f.entity));
+        const col = hot ? { top: "#ffd7bf", side: "#ffc29e", side2: "#f2ae86", edge: "#c98762" } : { top: "#f4f5f6", side: "#e2e4e7", side2: "#d0d3d8", edge: "#98a0a8" };
+        items.push({ d: v.depth(cx, cy), foot: corners, z, svg: this.prism(corners, Math.min(12, z * 0.2), z, col) });
+        return;
       }
       if (spec.tv) {
         const on = this.tvOn(f);
@@ -3221,9 +3602,32 @@ class Renderer {
     return "var(--state-active-color, #ffc107)";
   }
 
+  /** Battery, range and charging shown on each car that is at home. */
+  carChipsHtml(fr) {
+    if (this.edit) return "";
+    return this.c.furniture
+      .filter((f) => (FURNITURE[f.type] || {}).car && this.carPresent(f))
+      .map((f) => {
+        const ce = carEntities(this.hass, f);
+        const b = ce.battery && this.st(ce.battery);
+        const r = ce.range && this.st(ce.range);
+        const ch = ce.charging && carCharging(this.st(ce.charging));
+        const num = (s) => s && !isNaN(parseFloat(s.state));
+        if (!num(b) && !num(r) && !ch) return "";
+        const parts = [];
+        if (num(b)) parts.push(`${Math.round(parseFloat(b.state))} %`);
+        if (num(r)) parts.push(`${Math.round(parseFloat(r.state))} ${r.attributes.unit_of_measurement || "km"}`);
+        const [w, h] = furnitureSize(f);
+        const [lx, ty] = fr.pos(f.x + w / 2, f.y + h / 2);
+        const lvl = num(b) ? parseFloat(b.state) : 100;
+        return `<div class="carchip${ch ? " ch" : ""}${lvl <= 20 ? " low" : ""}" style="left:${lx.toFixed(3)}%;top:${ty.toFixed(3)}%">${ch ? "⚡ " : ""}${esc(parts.join(" · ") || "Lader")}</div>`;
+      })
+      .join("");
+  }
+
   devicesHtml() {
     const fr = this.frame();
-    return this.c.devices
+    return this.carChipsHtml(fr) + this.c.devices
       .map((d, i) => {
         const s = this.st(d.entity);
         const [lx, ty] = fr.pos(...this.devPos(d));
@@ -3242,7 +3646,9 @@ class Renderer {
         }
         const icon = d.icon || (s && s.attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline";
         const size = d.size ? `--gfp-icon-size:${d.size}px;` : "";
-        return `<div class="dev${una}" data-dev="${i}" style="left:${left}%;top:${top}%;${size}" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}"><ha-icon icon="${esc(icon)}" style="color:${this.iconColor(d, s)}"></ha-icon></div>`;
+        // A speaker that plays and can be grouped (Sonos and others) gets a note to drag the music elsewhere.
+        const note = !this.edit && canGroup(s) && s.state === "playing" ? `<span class="mnote" title="Træk tonen hen på en anden højttaler for at flytte musikken"><ha-icon icon="mdi:music-note"></ha-icon></span>` : "";
+        return `<div class="dev${una}" data-dev="${i}" style="left:${left}%;top:${top}%;${size}" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}"><ha-icon icon="${esc(icon)}" style="color:${this.iconColor(d, s)}"></ha-icon>${note}</div>`;
       })
       .join("");
   }
@@ -3371,7 +3777,7 @@ class Renderer {
       } else if (d.type === "window" && d.cover) {
         const ci = coverInfo(this.st(d.cover));
         if (ci.closed < 0.01) continue;
-        const zs = v.wallH * 0.32;
+        const zs = d.full ? 0 : v.wallH * 0.32;
         const zt = v.wallH * 0.92;
         const zb = zt - ci.closed * (zt - zs);
         const o = t / 2 + 1.5;
@@ -3983,7 +4389,7 @@ class Renderer {
     let out = "";
     this.c.furniture.forEach((f, i) => {
       const [w, h, spec] = furnitureSize(f);
-      if (!f.light && !(spec.car && (f.entity || f.charging))) return;
+      if (!f.light && !(spec.car && (f.entity || f.charging)) && !(spec.climate && f.entity)) return;
       if (spec.flat) return;
       const pts = [];
       if (isLampPiece(f)) {
@@ -4017,6 +4423,10 @@ class Renderer {
       if (f.entity) ids.add(f.entity);
       if (f.light) ids.add(f.light);
       if (f.charging) ids.add(f.charging);
+      if ((FURNITURE[f.type] || {}).car) {
+        const ce = carEntities(this.hass, f);
+        [ce.battery, ce.range, ce.charging].forEach((id) => id && ids.add(id));
+      }
     });
     this.c.devices.forEach((d) => {
       ids.add(d.entity);
@@ -4027,6 +4437,7 @@ class Renderer {
       r.motion.forEach((m) => ids.add(m));
       [].concat(r.lights || []).forEach((l) => ids.add(l));
       if (r.entity) ids.add(r.entity);
+      if (r.heating) ids.add(r.heating);
     });
     this.c.doors.forEach((d) => [d.sensor, d.entity, d.cover].forEach((e) => e && ids.add(e)));
     let sig = "";
@@ -4037,7 +4448,7 @@ class Renderer {
         continue;
       }
       const a = s.attributes || {};
-      sig += `${id}:${s.state}:${a.brightness}:${a.rgb_color}:${a.color_temp_kelvin}:${a.unit_of_measurement}:${a.x}:${a.y}:${a.map_version}:${a.moving}:${a.current_position}:${a.current_tilt_position}|`;
+      sig += `${id}:${s.state}:${a.brightness}:${a.rgb_color}:${a.color_temp_kelvin}:${a.unit_of_measurement}:${a.x}:${a.y}:${a.map_version}:${a.moving}:${a.current_position}:${a.current_tilt_position}:${a.hvac_action}:${a.temperature}:${a.current_temperature}|`;
     }
     return sig;
   }
@@ -4190,8 +4601,21 @@ class GlowFloorplanCard extends HTMLElement {
       this._loadShared();
     }
     this._render(false);
+    if (this._kiosk) this._renderKioskSide();
     // Keep an open quick panel live (not while a slider is being dragged).
     if (this._qp && this._qpEl && this._qpEl.isConnected) this._renderQuick();
+  }
+
+  connectedCallback() {
+    if (this._config && this._hass) {
+      this._sig = "";
+      this._render(true);
+    }
+  }
+
+  disconnectedCallback() {
+    this._kioskStop();
+    this._closeQuick();
   }
 
   getCardSize() {
@@ -4293,6 +4717,7 @@ class GlowFloorplanCard extends HTMLElement {
     if (this._turning) return; // redrawn when the gesture ends
     const { r, view, fi, turnable, angle } = this._makeRenderer();
     let sig = view + fi + (angle === null ? "" : angle.toFixed(1)) + r.signature();
+    if (this._kioskOn()) sig += `|kiosk${this._guest() ? "G" : ""}`;
     if (this._config.floors.length > 1)
       this._config.floors.forEach((_, i) => i !== fi && (sig += new Renderer(floorView(this._config, i), this._hass).signature()));
     if (!force && sig === this._sig) return;
@@ -4310,19 +4735,47 @@ class GlowFloorplanCard extends HTMLElement {
         const dot = a.motion ? `<i class="dot motion"></i>` : a.lit ? `<i class="dot lit"></i>` : "";
         return `<button data-floor="${i}" class="${i === fi ? "on" : ""}">${esc(f.name)}${dot}</button>`;
       }).join("")}</div>`;
-    this.shadowRoot.innerHTML = `<style>${STYLES}</style>
-      <ha-card>${title}${err}
-        <div class="outer">
-          ${floors || toggle || reset ? `<div class="toolbar">${floors}${reset}${toggle}</div>` : ""}
-          <div class="wrap${turnable ? " turn" : ""}" style="aspect-ratio:${fr.ratio}">
+    const kiosk = this._kioskOn();
+    const plan = (bar, style) => `<div class="outer">
+          ${bar ? `<div class="toolbar">${bar}</div>` : ""}
+          <div class="wrap${turnable ? " turn" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
             <div class="zoom" style="${this._zoomCss(turnable)}">
               ${r.svg()}
               <div class="layer">${r.devicesHtml()}</div>
             </div>
             ${r.compassHtml()}
           </div>
-        </div>
+        </div>`;
+    if (kiosk) {
+      // Kiosk: the plan fills the screen next to a side panel; Home Assistant's own sidebar and header are hidden.
+      const [rw, rh] = String(fr.ratio).split("/").map(Number);
+      const guestCfg = this._config.guest_entity && this._config.guest_pin_hash;
+      const guest = this._guest();
+      this.shadowRoot.innerHTML = `<style>${STYLES}</style>
+        <div class="kiosk">
+          <div class="kmain">
+            <div class="khead">
+              <div class="kclock" title="Hold i 3 sekunder for at forlade kioskvisningen"></div><div class="kdate"></div>
+              <span class="kfill"></span>
+              ${guest ? `<span class="kbadge">Gæstetilstand</span>` : ""}
+              ${floors}
+              ${guestCfg ? `<button class="klock ${guest ? "on" : ""}" title="Gæstetilstand"><ha-icon icon="${guest ? "mdi:account-lock" : "mdi:account-lock-open-outline"}"></ha-icon></button>` : ""}
+            </div>
+            <div class="kplan"><ha-card>${err}${plan(reset + toggle, `;width:min(100cqw, calc(100cqh * ${(rw / rh).toFixed(4)}))`)}</ha-card></div>
+          </div>
+          <div class="kside"></div>
+        </div>`;
+      this._kSideSig = "";
+      this._kioskStart();
+      this._renderKioskSide();
+      this._kioskClock();
+    } else {
+      if (this._kiosk) this._kioskStop();
+      this.shadowRoot.innerHTML = `<style>${STYLES}</style>
+      <ha-card>${title}${err}
+        ${plan(floors || toggle || reset ? `${floors}${reset}${toggle}` : "")}
       </ha-card>`;
+    }
     this.shadowRoot.querySelectorAll(".floorbar button").forEach((b) => b.addEventListener("click", () => this._setFloor(Number(b.dataset.floor))));
     const btn = this.shadowRoot.querySelector(".viewbtn");
     if (btn) btn.addEventListener("click", () => this._toggleView());
@@ -4330,6 +4783,7 @@ class GlowFloorplanCard extends HTMLElement {
     if (rb) rb.addEventListener("click", () => this._resetTurn());
     if (turnable) this._bindTurn(this.shadowRoot.querySelector(".wrap"));
     this._bind();
+    if (kiosk) this._bindKiosk();
     if (this._qp) this._renderQuick();
   }
 
@@ -4539,6 +4993,7 @@ class GlowFloorplanCard extends HTMLElement {
         double_tap_action: d.double_tap_action,
       };
       const cam = domainOf(d.entity) === "camera" && !d.tap_action;
+      if (d.type !== "label" && !this._allowed(d.entity)) return bindPress(el, () => this._locked(), () => this._locked());
       bindPress(
         el,
         cam ? () => this._openQuick({ kind: "camera", entity: d.entity }) : () => this._act(cfg, "tap"),
@@ -4551,13 +5006,16 @@ class GlowFloorplanCard extends HTMLElement {
       // Lamps switch their light; a car opens the details of its entity (or charger).
       const ent = f && (f.light || f.entity || f.charging);
       if (!ent) return;
+      if (!this._allowed(ent)) return bindPress(el, () => this._locked(), () => this._locked());
       const cfg = {
         entity: ent,
         tap_action: f.tap_action || (f.light ? defaultTap(f.light) : { action: "more-info" }),
         hold_action: f.hold_action || { action: "more-info" },
         double_tap_action: f.double_tap_action,
       };
-      bindPress(el, () => this._act(cfg, "tap"), holdOr(cfg, f.hold_action, { kind: "entity", entity: ent }), f.double_tap_action ? () => this._act(cfg, "double_tap") : null);
+      const isCar = (FURNITURE[f.type] || {}).car;
+      const spec = isCar ? { kind: "car", furn: Number(el.dataset.lamp) } : { kind: "entity", entity: ent };
+      bindPress(el, () => this._act(cfg, "tap"), holdOr(cfg, f.hold_action, spec), f.double_tap_action ? () => this._act(cfg, "double_tap") : null);
     });
     root.querySelectorAll(".room-hit[data-door]").forEach((el) => {
       const d = this._fv.doors[Number(el.dataset.door)];
@@ -4566,9 +5024,11 @@ class GlowFloorplanCard extends HTMLElement {
       const motor = (d.type === "garage" && d.entity) || d.cover;
       const ent = motor || d.sensor;
       if (!ent) return;
+      if (motor && !this._allowed(motor, d.type === "garage" ? "garage" : null)) return bindPress(el, () => this._locked(), null);
       const cfg = { entity: ent, tap_action: d.tap_action || (motor ? defaultTap(motor) : { action: "more-info" }), hold_action: d.hold_action || { action: "more-info" } };
       bindPress(el, () => this._act(cfg, "tap"), motor ? holdOr(cfg, d.hold_action, { kind: "entity", entity: ent }) : null);
     });
+    this._bindMusic();
     root.querySelectorAll(".room-hit[data-room]").forEach((el) => {
       const ri = Number(el.dataset.room);
       const room = this._fv.rooms[ri];
@@ -4587,11 +5047,85 @@ class GlowFloorplanCard extends HTMLElement {
       };
       // Without its own tap_action a room switches every light placed in it as one:
       // all off when any is on, otherwise all on. Moving a lamp to another room moves it along.
-      const tap = lights.length ? () => this._toggleAll(lights) : () => this._act(cfg, "tap");
+      let tap = lights.length ? () => this._toggleAll(lights) : () => this._act(cfg, "tap");
+      if (this._guest() && (lights.length ? !this._allowed("light.x") : !this._allowed(cfg.entity))) tap = () => this._locked();
       bindPress(el, tap, holdOr(cfg, room.hold_action, { kind: "room", room: ri }));
     });
   }
 
+
+  /* ---------- Music: drag the note from one speaker to another ---------- */
+
+  _bindMusic() {
+    this.shadowRoot.querySelectorAll(".mnote").forEach((n) => n.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      this._dragMusic(ev, n);
+    }));
+  }
+
+  _dragMusic(ev, note) {
+    const dev = note.closest(".dev");
+    const d = dev && this._fv.devices[Number(dev.dataset.dev)];
+    if (!d) return;
+    const src = d.entity;
+    if (!this._allowed(src)) return this._locked();
+    const root = this.shadowRoot;
+    const targets = [...root.querySelectorAll(".dev")].filter((el) => {
+      const t = this._fv.devices[Number(el.dataset.dev)];
+      return t && t.entity !== src && canGroup(this._hass.states[t.entity]);
+    });
+    if (!targets.length) return this._toast("mdi:speaker-off", "Ingen andre højttalere at flytte til");
+    targets.forEach((el) => el.classList.add("mtarget"));
+    const ghost = document.createElement("div");
+    ghost.className = "mghost";
+    ghost.innerHTML = `<ha-icon icon="mdi:music-note"></ha-icon>`;
+    root.appendChild(ghost);
+    let hover = null;
+    const move = (e) => {
+      ghost.style.left = `${e.clientX}px`;
+      ghost.style.top = `${e.clientY}px`;
+      // The nearest speaker within reach of the finger.
+      let best = null;
+      let bd = 48;
+      for (const el of targets) {
+        const r = el.getBoundingClientRect();
+        const dd = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY);
+        if (dd < bd) { bd = dd; best = el; }
+      }
+      if (hover !== best) {
+        if (hover) hover.classList.remove("mhover");
+        hover = best;
+        if (hover) hover.classList.add("mhover");
+      }
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      ghost.remove();
+      targets.forEach((el) => el.classList.remove("mtarget", "mhover"));
+      this._gestureAt = Date.now();
+      if (hover) this._moveMusic(src, this._fv.devices[Number(hover.dataset.dev)].entity);
+    };
+    move(ev);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+
+  /** Moves what plays: the target joins the group, then the old speaker leaves it (the music carries on). */
+  async _moveMusic(src, dst) {
+    const h = this._hass;
+    const name = (h.states[dst] && h.states[dst].attributes.friendly_name) || dst;
+    this._toast("mdi:music-note", `Musikken flyttes til ${name}`);
+    try {
+      await h.callService("media_player", "join", { entity_id: src, group_members: [dst] });
+      setTimeout(() => h.callService("media_player", "unjoin", { entity_id: src }), 1500);
+    } catch (e) {
+      this._toast("mdi:alert", `Kunne ikke flytte musikken: ${(e && e.message) || e}`);
+    }
+  }
 
   /* ---------- Quick panel: control things right on the plan ---------- */
 
@@ -4728,7 +5262,8 @@ class GlowFloorplanCard extends HTMLElement {
     const h = this._hass;
     const ic = (i) => `<ha-icon icon="${i}"></ha-icon>`;
     const close = `<button class="qx" data-q="close" title="Luk">✕</button>`;
-    const more = (id) => (id ? `<button class="qmore" data-q="more" data-e="${esc(id)}">Detaljer</button>` : "");
+    // Guests get no details dialog (it leads on to history and settings).
+    const more = (id) => (id && !this._guest() ? `<button class="qmore" data-q="more" data-e="${esc(id)}">Detaljer</button>` : "");
     const name = (id) => (h.states[id] && h.states[id].attributes.friendly_name) || id;
     const stateTxt = (id) => {
       const st = h.states[id];
@@ -4738,6 +5273,41 @@ class GlowFloorplanCard extends HTMLElement {
     };
     if (q.kind === "camera") {
       return `<div class="qh"><b>${esc(name(q.entity))}</b>${close}</div><div class="qcam"></div><div class="qrow">${more(q.entity)}</div>`;
+    }
+    if (q.kind === "car") {
+      const f = this._fv.furniture[q.furn];
+      if (!f) return close;
+      const ce = carEntities(h, f);
+      const s2 = (id) => id && h.states[id];
+      const num = (id) => s2(id) && !isNaN(parseFloat(s2(id).state)) ? parseFloat(s2(id).state) : null;
+      const title = f.name || (s2(f.entity) && s2(f.entity).attributes.friendly_name) || (FURNITURE[f.type] || {}).name || "Bil";
+      let html = `<div class="qh"><b>${esc(title)}</b>${f.entity ? `<span class="qst">${this.carHomeText(f)}</span>` : ""}${close}</div>`;
+      const bat = num(ce.battery);
+      const rng = num(ce.range);
+      if (bat !== null || rng !== null) {
+        html += `<div class="qcar">${bat !== null ? `<b>${Math.round(bat)} %</b>` : ""}${rng !== null ? `<span>${Math.round(rng)} ${esc(s2(ce.range).attributes.unit_of_measurement || "km")}</span>` : ""}</div>`;
+        if (bat !== null) html += `<div class="qbar"><i class="${bat <= 20 ? "low" : ""}" style="width:${Math.max(2, Math.min(100, bat))}%"></i></div>`;
+      }
+      if (ce.charging && s2(ce.charging)) {
+        const ch = carCharging(s2(ce.charging));
+        const txt = ch ? "Lader" : domainOf(ce.charging) === "binary_sensor" ? "Lader ikke" : stateTxt(ce.charging);
+        html += `<div class="qhint">${ch ? "⚡ " : ""}${esc(txt)}</div>`;
+      }
+      const cabin = ce.cabin ? num(ce.cabin) : ce.climate && s2(ce.climate) ? s2(ce.climate).attributes.current_temperature : null;
+      if (cabin !== null && cabin !== undefined) html += `<div class="qhint">Kabine ${fmtTemp(cabin)}°</div>`;
+      if (ce.climate && s2(ce.climate) && this._allowed(ce.climate)) {
+        const on = s2(ce.climate).state !== "off";
+        html += `<div class="qsub">Klima</div>${this._thermoHtml(ce.climate, false).replace(/<div class="qrow"><button data-q="hvac"[\s\S]*$/, "")}
+          <div class="qrow"><button class="${on ? "on" : ""}" data-q="carclim" data-e="${esc(ce.climate)}">${ic(on ? "mdi:fan-off" : "mdi:fan")} ${on ? "Stop klima" : "Start klima"}</button></div>`;
+      }
+      if (ce.defrost && s2(ce.defrost) && this._allowed(ce.defrost)) {
+        const dom2 = domainOf(ce.defrost);
+        const on = dom2 !== "button" && isOn(s2(ce.defrost));
+        html += `<div class="qrow"><button class="${on ? "on" : ""}" data-q="defrost" data-e="${esc(ce.defrost)}">${ic("mdi:car-defrost-front")} ${on ? "Afisning kører" : "Afis ruder"}</button></div>`;
+      }
+      const extra = ce.controls.filter((id) => s2(id) && this._allowed(id));
+      if (extra.length) html += `<div class="qchips">${extra.map((id) => `<button class="qchip ${isOn(s2(id)) ? "on" : ""}" data-q="sub" data-e="${esc(id)}">${ic(s2(id).attributes.icon || DEFAULT_ICONS[domainOf(id)] || "mdi:car")}<span>${esc(name(id))}</span></button>`).join("")}</div>`;
+      return html + `<div class="qrow">${more(f.entity || ce.battery)}</div>`;
     }
     if (q.kind === "vacsel") {
       const vs = this._vacSel;
@@ -4752,17 +5322,21 @@ class GlowFloorplanCard extends HTMLElement {
       const lights = roomLights(this._fv, room);
       const on = lights.filter((id) => isOn(h.states[id]));
       let html = `<div class="qh"><b>${esc(room.name)}</b>${close}</div>`;
-      if (lights.length) {
+      if (lights.length && this._allowed("light.x")) {
         const bri = on.length ? Math.round(on.reduce((a2, id) => a2 + (h.states[id].attributes.brightness || 255), 0) / on.length / 2.55) : 0;
         html += `<div class="qrow"><button class="qbig ${on.length ? "on" : ""}" data-q="toggle-all">${ic("mdi:lightbulb-group")} ${on.length ? `${on.length} af ${lights.length} tændt` : "Lys slukket"}</button></div>
           <label class="qs">${ic("mdi:brightness-6")}<input type="range" min="1" max="100" value="${bri || 1}" data-q="bri" data-e="${esc(lights.join(","))}"></label>`;
       }
       // Everything else placed in the room: a tap on a chip opens its own controls.
-      const inRoom = this._fv.devices.filter((d) => d.type !== "label" && d.entity && !lights.includes(d.entity) && pointInPolygon(d.x, d.y, room.points));
+      const inRoom = this._fv.devices.filter((d) => d.type !== "label" && d.entity && !lights.includes(d.entity) && pointInPolygon(d.x, d.y, room.points) && this._allowed(d.entity));
       if (inRoom.length) {
         html += `<div class="qchips">${inRoom.map((d) => `<button class="qchip ${isOn(h.states[d.entity]) ? "on" : ""}" data-q="sub" data-e="${esc(d.entity)}">${ic(d.icon || (h.states[d.entity] && h.states[d.entity].attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline")}<span>${esc(name(d.entity))}</span></button>`).join("")}</div>`;
       }
-      const vac = this._vacFor(q.room);
+      // Floor heating and the radiators in the room: − set point +.
+      const thermos = [room.heating, ...this._fv.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)]
+        .filter((id, i, arr) => id && arr.indexOf(id) === i && h.states[id] && this._allowed(id));
+      thermos.forEach((id) => (html += this._thermoHtml(id, true)));
+      const vac = this._allowed("vacuum.x") ? this._vacFor(q.room) : [];
       if (vac.length) {
         if (this._canClean()) {
           html += `<div class="qsub">Robotstøvsuger</div><div class="qrow">${["vacuum", "mop", "both"].map((m) => `<button data-q="clean1" data-v="${m}">${{ vacuum: "Støvsug", mop: "Mop", both: "Begge" }[m]}</button>`).join("")}</div>
@@ -4795,9 +5369,7 @@ class GlowFloorplanCard extends HTMLElement {
       if (a.current_tilt_position !== undefined) html += `<label class="qs">${ic("mdi:blinds-horizontal")}<input type="range" min="0" max="100" value="${a.current_tilt_position}" data-q="tilt" data-e="${esc(id)}"></label>`;
       html += `<div class="qrow">${[["open_cover", "mdi:arrow-up"], ["stop_cover", "mdi:stop"], ["close_cover", "mdi:arrow-down"]].map(([sv, i]) => `<button data-q="svc" data-v="cover.${sv}">${ic(i)}</button>`).join("")}</div>`;
     } else if (dom === "climate") {
-      const t = a.temperature;
-      html += `<div class="qrow qtemp"><button data-q="temp" data-v="-0.5">−</button><b>${t === undefined || t === null ? "–" : t}°</b><button data-q="temp" data-v="0.5">+</button></div>`
-        + (a.current_temperature !== undefined ? `<div class="qhint">Nu ${a.current_temperature}°</div>` : "");
+      html += this._thermoHtml(id, false);
     } else if (dom === "media_player") {
       html += `<div class="qrow">${[["media_previous_track", "mdi:skip-previous"], ["media_play_pause", st && st.state === "playing" ? "mdi:pause" : "mdi:play"], ["media_next_track", "mdi:skip-next"]].map(([sv, i]) => `<button data-q="svc" data-v="media_player.${sv}">${ic(i)}</button>`).join("")}</div>`;
       if (a.volume_level !== undefined) html += `<label class="qs">${ic("mdi:volume-high")}<input type="range" min="0" max="100" value="${Math.round(a.volume_level * 100)}" data-q="vol" data-e="${esc(id)}"></label>`;
@@ -4855,10 +5427,19 @@ class GlowFloorplanCard extends HTMLElement {
           const [dom, sv] = b.dataset.v.split(".");
           return call(dom, sv, { entity_id: q.entity });
         }
-        if (k === "temp") {
-          const t = Number((h.states[q.entity] || { attributes: {} }).attributes.temperature) || 20;
-          return call("climate", "set_temperature", { entity_id: q.entity, temperature: Math.round((t + Number(b.dataset.v)) * 2) / 2 });
+        if (k === "temp") return this._stepTemp(b.dataset.e || q.entity, Number(b.dataset.v));
+        if (k === "carclim") {
+          const id = b.dataset.e;
+          return call("climate", (h.states[id] || {}).state === "off" ? "turn_on" : "turn_off", { entity_id: id });
         }
+        if (k === "defrost") {
+          const id = b.dataset.e;
+          const dom2 = domainOf(id);
+          if (dom2 === "button" || dom2 === "input_button") return call(dom2, "press", { entity_id: id });
+          if (dom2 === "script") return call("script", "turn_on", { entity_id: id });
+          return call("homeassistant", "toggle", { entity_id: id });
+        }
+        if (k === "hvac") return call("climate", "set_hvac_mode", { entity_id: b.dataset.e || q.entity, hvac_mode: b.dataset.v });
         if (k === "sub") return this._openQuick({ kind: "entity", entity: b.dataset.e }, { x: ev.clientX, y: ev.clientY });
         if (k === "clean1") {
           const v = this._vacFor(q.room)[0];
@@ -4892,9 +5473,397 @@ class GlowFloorplanCard extends HTMLElement {
     }
   }
 
+  /** − set point + for a thermostat, in steps of 0.5 °C. */
+  _thermoHtml(id, titled) {
+    const st = this._hass.states[id];
+    if (!st) return "";
+    const a = st.attributes;
+    const p = this._tempPending && this._tempPending.id === id && Date.now() - this._tempPending.at < 5000 ? this._tempPending.t : a.temperature;
+    const name = a.friendly_name || id;
+    const heat = isHeating(st);
+    const cool = isCooling(st);
+    const MODES = { off: "Fra", heat: "Varme", cool: "Køl", heat_cool: "Auto", auto: "Auto", dry: "Affugt", fan_only: "Blæser" };
+    const modes = (a.hvac_modes || []).filter((m2) => MODES[m2]);
+    const modeRow = !titled && modes.length > 1 ? `<div class="qrow">${modes.map((m2) => `<button data-q="hvac" data-v="${m2}" data-e="${esc(id)}" class="${st.state === m2 ? "on" : ""}">${MODES[m2]}</button>`).join("")}</div>` : "";
+    return (titled ? `<div class="qsub">${esc(name)}${heat ? ` <span class="qheat">· varmer</span>` : cool ? ` <span class="qcool">· køler</span>` : ""}</div>` : "")
+      + `<div class="qrow qtemp"><button data-q="temp" data-v="-0.5" data-e="${esc(id)}">−</button><b>${fmtTemp(p)}°<small>${a.current_temperature !== undefined ? `nu ${fmtTemp(a.current_temperature)}°` : ""}${!titled && heat ? " · varmer" : ""}${!titled && cool ? " · køler" : ""}</small></b><button data-q="temp" data-v="0.5" data-e="${esc(id)}">+</button></div>` + modeRow;
+  }
+
+  /** Several quick taps add up; the new set point is sent once the tapping stops. */
+  _stepTemp(id, delta) {
+    const st = this._hass.states[id];
+    if (!st) return;
+    const a = st.attributes;
+    const cur = this._tempPending && this._tempPending.id === id && Date.now() - this._tempPending.at < 5000 ? this._tempPending.t : Number(a.temperature) || 20;
+    let t = Math.round((cur + delta) * 2) / 2;
+    if (a.min_temp !== undefined) t = Math.max(Number(a.min_temp), t);
+    if (a.max_temp !== undefined) t = Math.min(Number(a.max_temp), t);
+    this._tempPending = { id, t, at: Date.now() };
+    clearTimeout(this._tempT);
+    this._tempT = setTimeout(() => this._hass.callService("climate", "set_temperature", { entity_id: id, temperature: t }), 700);
+    this._renderQuick();
+  }
+
+  carHomeText(f) {
+    const s2 = this._hass.states[f.entity];
+    if (!s2) return "";
+    return carHome(s2) ? "Hjemme" : esc((this._hass.formatEntityState && this._hass.formatEntityState(s2)) || "Væk");
+  }
+
   _toggleAll(ids) {
     const anyOn = ids.some((id) => isOn(this._hass.states[id]));
     this._hass.callService("homeassistant", anyOn ? "turn_off" : "turn_on", { entity_id: ids });
+  }
+
+  /* ---------- Kiosk ---------- */
+
+  /** Inside the card editor (or its preview) the kiosk never takes over the screen. */
+  _inEditor() {
+    if (this.preview || this.editMode) return true;
+    if (/[?&]edit=1/.test(location.search)) return true;
+    let n = this;
+    for (let i = 0; i < 12 && n; i++) {
+      const t = (n.tagName || "").toLowerCase();
+      if (t.includes("preview") || t.includes("edit-card") || t.includes("card-editor")) return true;
+      n = n.parentElement || (n.getRootNode && n.getRootNode().host);
+    }
+    return false;
+  }
+
+  /** kiosk: true = only with ?kiosk in the address; "always" = on this card everywhere. */
+  _kioskOn() {
+    const k = this._config && this._config.kiosk;
+    if (!k || this._kioskLeft || this._inEditor()) return false;
+    if (k === "always") return true;
+    return new URLSearchParams(location.search).has("kiosk");
+  }
+
+  /** Guest mode: only in the kiosk, while its switch is on. */
+  _guest() {
+    const g = this._config && this._config.guest_entity;
+    return !!(g && this._hass && this._kioskOn() && isOn(this._hass.states[g]));
+  }
+
+  /** May this entity be used right now (always, except in guest mode)? */
+  _allowed(entity, kind) {
+    if (!this._guest()) return true;
+    const allow = Array.isArray(this._config.guest_allow) ? this._config.guest_allow : GUEST_DEFAULT;
+    return allow.includes(kind || domainOf(entity));
+  }
+
+  _locked() {
+    this._toast("mdi:lock", "Låst i gæstetilstand");
+  }
+
+  _toast(icon, text) {
+    let t = this.shadowRoot.querySelector(".gtoast");
+    if (!t) {
+      t = document.createElement("div");
+      t.className = "gtoast";
+      this.shadowRoot.appendChild(t);
+    }
+    t.innerHTML = `<ha-icon icon="${icon}"></ha-icon>${esc(text)}`;
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(() => t.remove(), 2200);
+  }
+
+  _kioskStart() {
+    if (this._kiosk) return;
+    this._kiosk = true;
+    this._kTouch = Date.now();
+    this._kDismissed = this._kDismissed || new Set();
+    this._kTimer = setInterval(() => this._kioskTick(), 5000);
+    this._kTouchFn = () => this._kioskTouched();
+    this.shadowRoot.addEventListener("pointerdown", this._kTouchFn, true);
+    this._kioskChrome(true);
+    // Home Assistant's sidebar and header are built after the card at first load.
+    setTimeout(() => this._kiosk && this._kioskChrome(true), 1500);
+  }
+
+  _kioskStop() {
+    if (!this._kiosk) return;
+    this._kiosk = false;
+    clearInterval(this._kTimer);
+    if (this._kTouchFn) this.shadowRoot.removeEventListener("pointerdown", this._kTouchFn, true);
+    this._kioskChrome(false);
+  }
+
+  /** Hides (or shows again) Home Assistant's own sidebar and header. */
+  _kioskChrome(on) {
+    (this._kStyles || []).forEach((st) => st.remove());
+    this._kStyles = [];
+    if (!on) return;
+    const ha = document.querySelector("home-assistant");
+    if (!ha || !ha.shadowRoot) return;
+    for (const r of deepRoots(ha.shadowRoot)) {
+      const css = [];
+      if (r.querySelector("ha-sidebar")) css.push("ha-sidebar { display: none !important; }");
+      if (r.querySelector(".mdc-drawer")) css.push(".mdc-drawer { display: none !important; } .mdc-drawer-app-content { margin-left: 0 !important; padding-left: 0 !important; }");
+      if (r.querySelector("hui-view, hui-view-container, #view") && r.querySelector(".header, app-header"))
+        css.push(".header, app-header { display: none !important; } #view { padding-top: 0 !important; }");
+      if (!css.length) continue;
+      const st = document.createElement("style");
+      st.dataset.glowKiosk = "1";
+      st.textContent = css.join("\n");
+      r.appendChild(st);
+      this._kStyles.push(st);
+    }
+  }
+
+  _kioskTouched() {
+    this._kTouch = Date.now();
+    this._kReset = false;
+    const dim = this.shadowRoot.querySelector(".kdim");
+    if (dim) dim.remove();
+  }
+
+  _kioskTick() {
+    if (!this._kiosk) return;
+    this._kioskClock();
+    const idle = (Number(this._config.kiosk_idle) || 60) * 1000;
+    const away = Date.now() - this._kTouch;
+    if (away > idle && !this._kReset) this._kioskReset();
+    // Dim at night when nobody uses it; the first touch only wakes it.
+    const night = this._hass && this._hass.states["sun.sun"] && this._hass.states["sun.sun"].state === "below_horizon";
+    const k = this.shadowRoot.querySelector(".kiosk");
+    if (k && this._config.kiosk_dim !== false && night && away > idle * 2 && !k.querySelector(".kdim, .kalert, .kpin")) {
+      const d = document.createElement("div");
+      d.className = "kdim";
+      d.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); this._kioskTouched(); }, true);
+      k.appendChild(d);
+    }
+  }
+
+  /** Back to the overview after a while: panels closed, standard floor, no turn or zoom. */
+  _kioskReset() {
+    this._kReset = true;
+    this._closeQuick();
+    this._vacSel = null;
+    const pin = this.shadowRoot.querySelector(".kpin");
+    if (pin) pin.remove();
+    this._floor = floorIndexOf(this._config, this._config.default_floor);
+    this._angle = null;
+    this._zoom = null;
+    this._sig = "";
+    this._render(true);
+  }
+
+  _kioskClock() {
+    const c = this.shadowRoot.querySelector(".kclock");
+    const d = this.shadowRoot.querySelector(".kdate");
+    if (!c || !d) return;
+    const now = new Date();
+    const lang = (this._hass && this._hass.locale && this._hass.locale.language) || "da";
+    c.textContent = now.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+    let date = now.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" });
+    date = date.charAt(0).toUpperCase() + date.slice(1);
+    const wid = this._config.kiosk_weather || Object.keys(this._hass.states).find((k) => k.startsWith("weather."));
+    const w = wid && this._hass.states[wid];
+    let line = "";
+    if (w) {
+      const [icon, txt] = WEATHER[w.state] || ["mdi:weather-cloudy", w.state];
+      const t = w.attributes.temperature;
+      line = `<br><ha-icon icon="${icon}"></ha-icon> ${t !== undefined ? `${Math.round(t)}° · ` : ""}${esc(txt)}`;
+    }
+    const html = `${esc(date)}${line}`;
+    if (d.innerHTML !== html) d.innerHTML = html;
+  }
+
+  /** What is going on right now, for the side panel. */
+  _kioskStatus() {
+    const h = this._hass;
+    const c = this._config;
+    const st = (id) => h.states[id];
+    const name = (id) => (st(id) && st(id).attributes.friendly_name) || id;
+    const out = [];
+    const lights = new Set();
+    const doors = [];
+    const robots = [];
+    const media = [];
+    for (const f of c.floors) {
+      for (const d of f.devices) {
+        const dom = domainOf(d.entity);
+        if (dom === "light" && isOn(st(d.entity))) lights.add(d.entity);
+        if ((dom === "vacuum" || dom === "lawn_mower") && st(d.entity) && ["cleaning", "mowing", "returning"].includes(st(d.entity).state)) robots.push(d);
+        if (dom === "media_player" && st(d.entity) && st(d.entity).state === "playing") media.push(d.entity);
+      }
+      for (const p of f.furniture) if (p.light && domainOf(p.light) === "light" && isOn(st(p.light))) lights.add(p.light);
+      for (const d of f.doors) if (d.sensor && isOn(st(d.sensor))) doors.push(d.sensor);
+    }
+    if (lights.size)
+      out.push({ color: "#ffc857", text: `${lights.size} lys tændt`, btn: this._allowed("light.x") ? "Sluk" : "", act: "lightsoff", ids: [...lights] });
+    const open = [...new Set(doors)];
+    if (open.length > 2) out.push({ color: "#ff453a", text: `${open.length} døre og vinduer er åbne` });
+    else open.forEach((id) => out.push({ color: "#ff453a", text: `${name(id)} er åben` }));
+    for (const d of robots) {
+      const tr = typeof d.track === "string" ? d.track : findTracker(h, d.entity);
+      const room = tr && st(tr) && !["unknown", "unavailable"].includes(st(tr).state) ? st(tr).state : "";
+      out.push({ color: "#34c759", text: `${name(d.entity)} ${st(d.entity).state === "returning" ? "kører hjem" : "kører"}${room ? ` · ${room}` : ""}` });
+    }
+    media.forEach((id) => out.push({ color: "#5ac8fa", text: `${name(id)} spiller` }));
+    for (const id of listOf(c.kiosk_status)) {
+      const s2 = st(id);
+      if (!s2) continue;
+      const val = h.formatEntityState ? h.formatEntityState(s2) : `${s2.state}${s2.attributes.unit_of_measurement ? ` ${s2.attributes.unit_of_measurement}` : ""}`;
+      out.push({ color: "#8a93a8", text: `${name(id)} · ${val}` });
+    }
+    if (!out.length) out.push({ color: "#8a93a8", text: "Alt er roligt" });
+    return out;
+  }
+
+  _renderKioskSide() {
+    const side = this.shadowRoot.querySelector(".kside");
+    if (!side || !this._hass) return;
+    const h = this._hass;
+    const c = this._config;
+    const name = (id) => (h.states[id] && h.states[id].attributes.friendly_name) || id;
+    let html = "";
+    const scenes = listOf(c.kiosk_scenes).filter((id) => h.states[id]);
+    if (scenes.length) {
+      html += `<div class="ksec">Scener</div><div class="kscenes">${scenes.map((id) => {
+        const icon = h.states[id].attributes.icon || (domainOf(id) === "script" ? "mdi:script-text-play" : "mdi:palette");
+        return `<button class="kscene" data-k="scene" data-e="${esc(id)}" ${this._allowed(id) ? "" : "disabled"}><ha-icon icon="${esc(icon)}"></ha-icon>${esc(name(id))}</button>`;
+      }).join("")}</div>`;
+    }
+    const status = this._kioskStatus();
+    html += `<div class="ksec">Lige nu</div>${status.map((x, i) => `<div class="kchip"><i style="background:${x.color};box-shadow:0 0 8px ${x.color}"></i><span>${esc(x.text)}</span>${x.btn ? `<button data-k="status" data-i="${i}">${esc(x.btn)}</button>` : ""}</div>`).join("")}`;
+    html += `<div class="kgrow"></div>`;
+    const aid = c.kiosk_alarm === false ? null : c.kiosk_alarm || Object.keys(h.states).find((k) => k.startsWith("alarm_control_panel."));
+    const a = aid && h.states[aid];
+    if (a) {
+      const disarmed = a.state === "disarmed";
+      const btn = this._guest() ? "" : `<button data-k="alarm">${disarmed ? "Tilkobl" : "Frakobl"}</button>`;
+      html += `<div class="kalarm ${a.state === "triggered" ? "trig" : ""}"><div><b>${esc(name(aid))}</b><small>${esc(ALARM_STATES[a.state] || a.state)}</small></div>${btn}</div>`;
+    }
+    // Alerts fill the screen until they are tapped away (or go off again).
+    const alerts = listOf(c.kiosk_alerts).filter((id) => h.states[id]);
+    alerts.forEach((id) => !isOn(h.states[id]) && this._kDismissed.delete(id));
+    const alert = alerts.find((id) => isOn(h.states[id]) && !this._kDismissed.has(id));
+    const sig = html + "|" + (alert || "");
+    if (sig === this._kSideSig) return;
+    this._kSideSig = sig;
+    this._kStatus = status;
+    side.innerHTML = html;
+    side.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => this._kioskAction(b, aid)));
+    const k = this.shadowRoot.querySelector(".kiosk");
+    const old = k.querySelector(".kalert");
+    if (old) old.remove();
+    if (alert) {
+      const el = document.createElement("div");
+      el.className = "kalert";
+      el.innerHTML = `<ha-icon icon="${esc(h.states[alert].attributes.icon || "mdi:alert")}"></ha-icon><b>${esc(name(alert))}</b><span>Tryk for at lukke</span>`;
+      el.addEventListener("click", () => {
+        this._kDismissed.add(alert);
+        this._kSideSig = "";
+        this._renderKioskSide();
+      });
+      k.appendChild(el);
+      this._kioskTouched();
+    }
+  }
+
+  _kioskAction(b, aid) {
+    const h = this._hass;
+    const k = b.dataset.k;
+    if (k === "scene") {
+      const id = b.dataset.e;
+      if (!this._allowed(id)) return this._locked();
+      return h.callService(domainOf(id), "turn_on", { entity_id: id });
+    }
+    if (k === "status") {
+      const x = (this._kStatus || [])[Number(b.dataset.i)];
+      if (x && x.act === "lightsoff") h.callService("light", "turn_off", { entity_id: x.ids });
+      return;
+    }
+    if (k === "alarm") {
+      if (this._guest()) return this._locked();
+      const a = h.states[aid];
+      if (!a) return;
+      // A panel that wants a code gets Home Assistant's own dialog for it.
+      const needCode = a.state === "disarmed" ? a.attributes.code_arm_required && a.attributes.code_format : a.attributes.code_format;
+      if (needCode) return fireEvent(this, "hass-more-info", { entityId: aid });
+      return h.callService("alarm_control_panel", a.state === "disarmed" ? "alarm_arm_away" : "alarm_disarm", { entity_id: aid });
+    }
+  }
+
+  _bindKiosk() {
+    const root = this.shadowRoot;
+    const lock = root.querySelector(".klock");
+    if (lock) lock.addEventListener("click", () => this._openPin());
+    // Hold the clock for 3 seconds to leave the kiosk (asks for the PIN when there is one).
+    const clock = root.querySelector(".kclock");
+    if (clock) {
+      let t = 0;
+      const stop = () => clearTimeout(t);
+      clock.addEventListener("pointerdown", () => {
+        stop();
+        t = setTimeout(() => (this._config.guest_pin_hash ? this._openPin("leave") : this._leaveKiosk()), 3000);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach((e) => clock.addEventListener(e, stop));
+    }
+  }
+
+  _leaveKiosk() {
+    this._kioskLeft = true;
+    this._kioskStop();
+    this._sig = "";
+    this._render(true);
+  }
+
+  /** A keypad for the guest PIN: switch guest mode on/off (or leave the kiosk). */
+  _openPin(purpose = "guest") {
+    const k = this.shadowRoot.querySelector(".kiosk");
+    if (!k || k.querySelector(".kpin")) return;
+    const on = this._guest();
+    const title = purpose === "leave" ? "Forlad kioskvisning" : on ? "Slå gæstetilstand fra" : "Slå gæstetilstand til";
+    const el = document.createElement("div");
+    el.className = "kpin";
+    el.innerHTML = `<div class="kpad"><b>${title}</b><div class="dots"></div><div class="err"></div>
+      <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n="${n}">${n}</button>`).join("")}<button data-n="back">⌫</button><button data-n="0">0</button><button data-n="ok">✓</button></div>
+      <button class="kcancel">Annullér</button></div>`;
+    k.appendChild(el);
+    let code = "";
+    const dots = el.querySelector(".dots");
+    const err = el.querySelector(".err");
+    const draw = () => (dots.innerHTML = "<i></i>".repeat(code.length));
+    const close = () => el.remove();
+    el.querySelector(".kcancel").addEventListener("click", close);
+    el.addEventListener("click", (ev) => ev.target === el && close());
+    const check = () => {
+      const now = Date.now();
+      if (this._pinLock && now < this._pinLock) {
+        err.textContent = `Vent ${Math.ceil((this._pinLock - now) / 1000)} sekunder`;
+        return;
+      }
+      if (pinHash(code) !== this._config.guest_pin_hash) {
+        this._pinFails = (this._pinFails || 0) + 1;
+        code = "";
+        draw();
+        err.textContent = "Forkert kode";
+        err.classList.remove("shake");
+        void err.offsetWidth;
+        err.classList.add("shake");
+        if (this._pinFails >= 5) {
+          this._pinFails = 0;
+          this._pinLock = now + 30000;
+        }
+        return;
+      }
+      this._pinFails = 0;
+      close();
+      if (purpose === "leave") return this._leaveKiosk();
+      const g = this._config.guest_entity;
+      this._hass.callService("homeassistant", on ? "turn_off" : "turn_on", { entity_id: g });
+      this._toast(on ? "mdi:account-lock-open-outline" : "mdi:account-lock", on ? "Gæstetilstand er slået fra" : "Gæstetilstand er slået til");
+    };
+    el.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => {
+      const n = b.dataset.n;
+      if (n === "back") code = code.slice(0, -1);
+      else if (n === "ok") return check();
+      else if (code.length < 8) code += n;
+      err.textContent = "";
+      draw();
+    }));
   }
 
   _act(cfg, action) {
@@ -5327,7 +6296,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     const m = this._mode;
     const add = {
       devices: `<button data-act="add-dev">+ Enhed</button><button data-act="add-label">+ Måling</button>`,
-      rooms: `<button data-act="add-room">+ Rum</button>`,
+      rooms: `${this._areaTotal() ? `<button data-act="area-all" title="Sætter alle enheder fra Home Assistants områder ind i de rum, der hedder det samme (eller er koblet til området)">+ Enheder fra områder (${this._areaTotal()})</button>` : ""}<button data-act="add-room">+ Rum</button>`,
       openings: `<button data-act="add-op">+ Åbning</button>`,
       doors: `<button data-act="add-door">+ Dør</button><button data-act="add-window">+ Vindue</button>`,
       furniture: `<input class="furnsearch" type="search" placeholder="Søg møbel eller lampe …" style="width:170px;font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color,#ccc);background:var(--card-background-color,#fff);color:var(--primary-text-color)"><select class="addfurn">${furnitureOptions("")}</select>`,
@@ -5369,11 +6338,18 @@ class GlowFloorplanCardEditor extends HTMLElement {
             <label>Nord</label><div class="grid2"><select data-g="north">${[[0, "Op"], [90, "Højre"], [180, "Ned"], [270, "Venstre"]].map(([v, t]) => `<option value="${v}" ${Number(this._config.north || 0) === v ? "selected" : ""}>${t}</option>`).join("")}</select><span class="hint">Hvor nord vender på tegningen (solen i 3D)</span></div>
             <label>Sol i 3D</label><input data-g="sun" type="checkbox" ${this._config.sun === false ? "" : "checked"}>
             <label>Lys på vægge</label><input data-g="light_3d" type="checkbox" ${this._config.light_3d === false ? "" : "checked"}>
+            <label>Vægge i 3D</label><select data-g="walls">${[["", "Som nu (halv højde)"], ["full", "Fuld højde"], ["low", "Kun en lav kant"]].map(([v2, t2]) => `<option value="${v2}" ${((this._config.view_3d || {}).walls || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select>
           </div>
         </details>
+        ${this._kioskPanel()}
         <datalist id="ents">${this._entityOptions()}</datalist>
         <datalist id="cover-ents">${this._entityOptions((id) => /^(cover|switch)\./.test(id))}</datalist>
         <datalist id="light-ents">${this._entityOptions((id) => /^(light|switch)\./.test(id))}</datalist>
+        <datalist id="climate-ents">${this._entityOptions((id) => id.startsWith("climate."))}</datalist>
+        <datalist id="scene-ents">${this._entityOptions((id) => /^(scene|script)\./.test(id))}</datalist>
+        <datalist id="weather-ents">${this._entityOptions((id) => id.startsWith("weather."))}</datalist>
+        <datalist id="alarm-ents">${this._entityOptions((id) => id.startsWith("alarm_control_panel."))}</datalist>
+        <datalist id="guest-ents">${this._entityOptions((id) => /^(input_boolean|switch)\./.test(id))}</datalist>
         <datalist id="motion-ents">${this._entityOptions((id) => id.startsWith("binary_sensor."))}</datalist>
       </div>`;
     const root = this.shadowRoot;
@@ -5483,6 +6459,16 @@ class GlowFloorplanCardEditor extends HTMLElement {
     root.querySelectorAll("[data-o]").forEach((inp) => inp.addEventListener("change", () => this._opField(inp.dataset.o, inp)));
     root.querySelectorAll("[data-w]").forEach((inp) => inp.addEventListener("change", () => this._doorField(inp.dataset.w, inp)));
     root.querySelectorAll("[data-f]").forEach((inp) => inp.addEventListener("change", () => this._furnField(inp.dataset.f, inp)));
+    root.querySelectorAll("[data-area]").forEach((b) => b.addEventListener("click", () => {
+      const ri = this._sel && this._sel.i;
+      const room = this._config.rooms[ri];
+      if (!room) return;
+      const ids = b.dataset.area === "all" ? areaSuggestions(this._hass, this._full, roomArea(this._hass, room)).map((x) => x.id) : [b.dataset.e];
+      this._addFromArea(ri, ids);
+      this._emit();
+      this._renderPanel();
+      this._renderStage();
+    }));
   }
 
   _overlay() {
@@ -5940,6 +6926,13 @@ class GlowFloorplanCardEditor extends HTMLElement {
     this._render();
   }
 
+  /** What the card finds by itself for a car field (shown greyed in the editor). */
+  _carGuess(f, key) {
+    if (!this._hass) return "";
+    const { [key]: _skip, ...rest } = f;
+    return carEntities(this._hass, rest)[key] || "";
+  }
+
   _furnField(key, inp) {
     const f = this._config.furniture[this._sel.i];
     const [w, h] = furnitureSize(f);
@@ -5961,6 +6954,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "shade") inp.value ? (f.shade = inp.value) : delete f.shade;
     if (key === "color") inp.value && inp.value !== "white" ? (f.color = inp.value) : delete f.color;
     if (key === "charging") inp.value.trim() ? (f.charging = inp.value.trim()) : delete f.charging;
+    for (const k2 of ["battery", "range", "climate", "defrost"]) if (key === k2) inp.value.trim() ? (f[k2] = inp.value.trim()) : delete f[k2];
+    if (key === "controls") listOf(inp.value).length ? (f.controls = listOf(inp.value)) : delete f.controls;
     if (key === "finish") inp.value ? (f.finish = inp.value) : delete f.finish;
     // Keep the centre in place when the size changes.
     const [nw, nh] = furnitureSize(f);
@@ -6052,7 +7047,16 @@ class GlowFloorplanCardEditor extends HTMLElement {
             return `<label>Farve</label><select data-f="color">${Object.entries(CAR_COLORS).map(([k, [t2]]) => `<option value="${k}" ${(f.color || "white") === k ? "selected" : ""}>${t2}</option>`).join("")}</select>
               <label>Hjemme/væk</label><input data-f="entity" list="ents" placeholder="device_tracker.bil eller person.daniel (valgfri)" value="${esc(f.entity || "")}">
               <label>Lader</label><input data-f="charging" list="ents" placeholder="binary_sensor.bil_lader (valgfri)" value="${esc(f.charging || "")}">
-              <div class="hint" style="grid-column:1/-1">Er enheden væk (not_home/off), vises en stiplet p-plads. Lader bilen, lyser ladestikket grønt. Tryk = detaljer.</div>`;
+              <label>Batteri</label><input data-f="battery" list="ents" placeholder="${esc(this._carGuess(f, "battery") || "sensor.bil_batteri (findes selv)")}" value="${esc(f.battery || "")}">
+              <label>Rækkevidde</label><input data-f="range" list="ents" placeholder="${esc(this._carGuess(f, "range") || "sensor.bil_raekkevidde (findes selv)")}" value="${esc(f.range || "")}">
+              <label>Klima</label><input data-f="climate" list="climate-ents" placeholder="${esc(this._carGuess(f, "climate") || "climate.bil (findes selv)")}" value="${esc(f.climate || "")}">
+              <label>Afisning</label><input data-f="defrost" list="ents" placeholder="${esc(this._carGuess(f, "defrost") || "switch.bil_rudevarme (findes selv)")}" value="${esc(f.defrost || "")}">
+              <label>Flere knapper</label><input data-f="controls" list="ents" placeholder="lock.bil, cover.bil_bagklap" value="${esc(listOf(f.controls).join(", "))}">
+              <div class="hint" style="grid-column:1/-1">Er enheden væk (not_home/off), vises en stiplet p-plads. Lader bilen, lyser ladestikket grønt. Batteri og rækkevidde står på bilen. Tryk = detaljer; hold = bilens menu med klima, afisning og kabinetemperatur. Tomme felter findes selv blandt bilens egne enheder (grå tekst = fundet).</div>`;
+          }
+          if (spec.climate) {
+            return `<label>Termostat</label><input data-f="entity" list="climate-ents" placeholder="${spec.ac ? "climate.aircondition" : "climate.radiator_stue"}" value="${esc(f.entity || "")}">
+              <div class="hint" style="grid-column:1/-1">${spec.ac ? "Blæser blå luft, når den køler (rød, når den varmer)." : "Radiatoren gløder varmt, når den varmer."} Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.</div>`;
           }
           const lamp = !!spec.lamp || f.type === "nightstand";
           const sides = f.light_sides || "auto";
@@ -6103,7 +7107,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
         <label>Fløje</label><select data-w="leaves">
           <option value="1" ${d.leaves === 2 ? "" : "selected"}>Én fløj</option><option value="2" ${d.leaves === 2 ? "selected" : ""}>To fløje</option>
         </select>
-        ${isWin ? `<label>Fast vindue</label><input data-w="fixed" type="checkbox" ${d.swing === 0 ? "checked" : ""}>` : ""}
+        ${isWin ? `<label>Fast vindue</label><input data-w="fixed" type="checkbox" ${d.swing === 0 ? "checked" : ""}>
+        <label>Gulv til loft</label><input data-w="full" type="checkbox" ${d.full ? "checked" : ""}>` : ""}
         <label>Sensor</label><input data-w="sensor" list="motion-ents" placeholder="binary_sensor.hoveddor (valgfri)" value="${esc(d.sensor || "")}">
         <div class="row">
           <button data-act="flip-swing">⇅ Vend åbningsretning</button>
@@ -6135,8 +7140,10 @@ class GlowFloorplanCardEditor extends HTMLElement {
       <label>Navn</label><input data-r="name" value="${esc(room.name || "")}">
       <label>Bevægelse</label><input data-r="motion" list="motion-ents" placeholder="binary_sensor.x, binary_sensor.y" value="${esc(room.motion.join(", "))}">
       <label>Tryk på rum</label><input data-r="entity" list="ents" placeholder="fx light.stue (valgfri)" value="${esc(room.entity || "")}">
+      <label>Gulvvarme</label><input data-r="heating" list="climate-ents" placeholder="climate.gulvvarme_bad (valgfri)" value="${esc(room.heating || "")}">
       <label>Gulv</label><select data-r="floor"><option value="">Automatisk</option><option value="none" ${room.floor === "none" ? "selected" : ""}>Intet (ensfarvet)</option>${Object.entries(FLOORS).map(([k, v]) => `<option value="${k}" ${room.floor === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <label>Vis navn</label><input data-r="show_name" type="checkbox" ${room.show_name === false ? "" : "checked"}>
+      ${this._areaHtml(room)}
       <div class="row">
         <button data-act="add-vertex">+ Hjørne</button>
         <button data-act="del-vertex">− Hjørne</button>
@@ -6177,10 +7184,57 @@ class GlowFloorplanCardEditor extends HTMLElement {
     }
     if (key === "motion") room.motion = v ? v.split(",").map((s) => s.trim()).filter(Boolean) : [];
     if (key === "entity") v ? (room.entity = v) : delete room.entity;
+    if (key === "heating") v ? (room.heating = v) : delete room.heating;
     if (key === "show_name") v ? delete room.show_name : (room.show_name = false);
     if (key === "floor") v ? (room.floor = v) : delete room.floor;
+    if (key === "area") {
+      v ? (room.area = v) : delete room.area;
+      this._emit();
+      this._renderPanel();
+      return this._renderStage();
+    }
     this._emit();
     this._renderStage();
+  }
+
+  /** The room's Home Assistant area and the devices in it that are not on the plan yet. */
+  _areaHtml(room) {
+    const h = this._hass;
+    if (!h || !h.areas) return "";
+    const areas = Object.values(h.areas).sort((a, b) => a.name.localeCompare(b.name));
+    const cur = roomArea(h, room);
+    const auto = !room.area && cur ? ` (${esc(h.areas[cur].name)})` : "";
+    let html = `<label>Område</label><select data-r="area">
+      <option value="" ${!room.area ? "selected" : ""}>Samme navn${auto}</option>
+      <option value="none" ${room.area === "none" ? "selected" : ""}>Intet</option>
+      ${areas.map((a) => `<option value="${esc(a.area_id)}" ${room.area === a.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+    </select>`;
+    if (!cur) return html + `<span></span><span class="hint">Vælg rummets område i Home Assistant for at få dets enheder foreslået.</span>`;
+    const sug = areaSuggestions(h, this._full, cur);
+    if (!sug.length) return html + `<span></span><span class="hint">Alle enheder i ${esc(h.areas[cur].name)} er på plantegningen.</span>`;
+    html += `<div style="grid-column:1/-1;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;padding:6px 8px;border-radius:8px;background:var(--card-background-color,#fff)">
+      <div style="display:flex;align-items:center;gap:6px"><b style="flex:1;font-size:13px">I ${esc(h.areas[cur].name)}, ikke på plantegningen (${sug.length})</b><button data-area="all">Tilføj alle</button></div>
+      ${sug.map((x) => `<div style="display:flex;align-items:center;gap:6px;font-size:13px">
+        <ha-icon icon="${esc((h.states[x.id] && h.states[x.id].attributes.icon) || DEFAULT_ICONS[domainOf(x.id)] || "mdi:circle-medium")}" style="--mdc-icon-size:18px;opacity:.7"></ha-icon>
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.id)}">${esc(x.name)}</span>
+        <button data-area="one" data-e="${esc(x.id)}" title="${x.motion ? "Brug som rummets bevægelsessensor" : "Sæt på plantegningen i rummet"}">${x.motion ? "Bevægelse" : "+"}</button></div>`).join("")}
+    </div>`;
+    return html;
+  }
+
+  /** Adds area devices to a room: icons spread inside it, motion sensors as the room's motion. */
+  _addFromArea(ri, ids) {
+    const c = this._config;
+    const room = c.rooms[ri];
+    if (!room || !ids.length) return 0;
+    const h = this._hass;
+    const isMotion = (id) => domainOf(id) === "binary_sensor" && MOTION_CLASSES.includes((h.states[id] || { attributes: {} }).attributes.device_class);
+    const motion = ids.filter(isMotion);
+    const devs = ids.filter((id) => !isMotion(id));
+    room.motion = [...new Set([...(room.motion || []), ...motion])];
+    const taken = c.devices.map((d) => [d.x, d.y]);
+    spotsInRoom(room, devs.length, taken).forEach(([x, y], i) => c.devices.push({ entity: devs[i], x, y }));
+    return ids.length;
   }
 
   _opField(key, inp) {
@@ -6208,6 +7262,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "type") d.type = inp.value;
     if (key === "leaves") inp.value === "2" ? (d.leaves = 2) : delete d.leaves;
     if (key === "fixed") inp.checked ? (d.swing = 0) : delete d.swing;
+    if (key === "full") inp.checked ? (d.full = true) : delete d.full;
     if (key === "sensor") inp.value.trim() ? (d.sensor = inp.value.trim()) : delete d.sensor;
     if (key === "entity") inp.value.trim() ? (d.entity = inp.value.trim()) : delete d.entity;
     if (key === "cover") inp.value.trim() ? (d.cover = inp.value.trim()) : delete d.cover;
@@ -6223,8 +7278,67 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "type" || key === "blind") this._renderPanel();
   }
 
+  /** Settings for the kiosk view and guest mode (both off until chosen). */
+  _kioskPanel() {
+    const c = this._config;
+    const k = c.kiosk === "always" ? "always" : c.kiosk ? "url" : "";
+    const val = (v) => esc(listOf(v).join(", "));
+    const allow = Array.isArray(c.guest_allow) ? c.guest_allow : GUEST_DEFAULT;
+    return `<details ${this._kioskOpen ? "open" : ""} class="kioskdetails"><summary class="hint">Kioskvisning og gæstetilstand</summary>
+      <div class="panel" style="margin-top:8px">
+        <label>Kioskvisning</label><select data-g="kiosk">
+          <option value="" ${k === "" ? "selected" : ""}>Fra</option>
+          <option value="url" ${k === "url" ? "selected" : ""}>Når adressen ender på ?kiosk</option>
+          <option value="always" ${k === "always" ? "selected" : ""}>Altid (eget dashboard)</option>
+        </select>
+        <span></span><span class="hint">Plantegningen fylder hele skærmen med ur, vejr, scener og "Lige nu" ved siden af. Home Assistants menu skjules. Hold på uret i 3 sekunder for at forlade den.</span>
+        <label>Scener</label><input data-g="kiosk_scenes" list="scene-ents" placeholder="scene.godnat, script.film" value="${val(c.kiosk_scenes)}">
+        <label>Vejr</label><input data-g="kiosk_weather" list="weather-ents" placeholder="Første vejr-entitet" value="${esc(c.kiosk_weather || "")}">
+        <label>Alarm</label><input data-g="kiosk_alarm" list="alarm-ents" placeholder="Første alarm, hvis der er en" value="${esc(c.kiosk_alarm || "")}">
+        <label>Advarsler</label><input data-g="kiosk_alerts" list="motion-ents" placeholder="binary_sensor.vandlaek, binary_sensor.roeg" value="${val(c.kiosk_alerts)}">
+        <span></span><span class="hint">Fylder skærmen, når de er tændt, indtil man trykker dem væk.</span>
+        <label>Mere i "Lige nu"</label><input data-g="kiosk_status" list="ents" placeholder="sensor.temperatur_stue" value="${val(c.kiosk_status)}">
+        <label>Tilbage efter</label><div class="grid2"><input data-g="kiosk_idle" type="number" min="10" value="${Number(c.kiosk_idle) || 60}"><span class="hint">sekunder uden berøring</span></div>
+        <label>Dæmp om natten</label><input data-g="kiosk_dim" type="checkbox" ${c.kiosk_dim === false ? "" : "checked"}>
+        <h3 style="margin-top:6px">Gæstetilstand (kun i kioskvisning)</h3>
+        <label>Kontakt</label><input data-g="guest_entity" list="guest-ents" placeholder="input_boolean.gaester" value="${esc(c.guest_entity || "")}">
+        <label>PIN-kode</label><input data-g="guest_pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="${c.guest_pin_hash ? "PIN er sat – skriv en ny for at skifte" : "4–8 cifre"}">
+        <span></span><span class="hint">Kræves for at slå gæstetilstand til og fra på tabletten. Kun et hash af koden gemmes.</span>
+        <label>Gæster må</label><div class="row">${GUEST_CHOICES.map(([key, t]) => `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:8px"><input type="checkbox" data-g="guest_allow" data-v="${key}" ${allow.includes(key) ? "checked" : ""}>${t}</label>`).join("")}</div>
+      </div>
+    </details>`;
+  }
+
   _globalField(key, inp) {
     const c = this._config;
+    const setList = (k) => {
+      const l = listOf(inp.value);
+      l.length ? (c[k] = l) : delete c[k];
+    };
+    const setStr = (k) => (inp.value.trim() ? (c[k] = inp.value.trim()) : delete c[k]);
+    if (key.startsWith("kiosk") || key.startsWith("guest")) this._kioskOpen = true;
+    if (key === "kiosk") inp.value === "always" ? (c.kiosk = "always") : inp.value === "url" ? (c.kiosk = true) : delete c.kiosk;
+    if (key === "kiosk_scenes" || key === "kiosk_alerts" || key === "kiosk_status") setList(key);
+    if (key === "kiosk_weather" || key === "kiosk_alarm" || key === "guest_entity") setStr(key);
+    if (key === "kiosk_idle") Number(inp.value) && Number(inp.value) !== 60 ? (c.kiosk_idle = Math.max(10, Number(inp.value))) : delete c.kiosk_idle;
+    if (key === "kiosk_dim") inp.checked ? delete c.kiosk_dim : (c.kiosk_dim = false);
+    if (key === "guest_pin") {
+      const v = inp.value.trim();
+      if (!/^\d{4,8}$/.test(v)) {
+        inp.value = "";
+        inp.placeholder = "Koden skal være 4–8 cifre";
+        return;
+      }
+      c.guest_pin_hash = pinHash(v);
+      inp.value = "";
+      inp.placeholder = "PIN er gemt";
+    }
+    if (key === "guest_allow") {
+      const set = new Set(Array.isArray(c.guest_allow) ? c.guest_allow : GUEST_DEFAULT);
+      inp.checked ? set.add(inp.dataset.v) : set.delete(inp.dataset.v);
+      const l = GUEST_CHOICES.map(([k2]) => k2).filter((k2) => set.has(k2));
+      l.join() === GUEST_DEFAULT.join() ? delete c.guest_allow : (c.guest_allow = l);
+    }
     if (key === "title") inp.value ? (c.title = inp.value) : delete c.title;
     if (key === "w") c.size = [Number(inp.value) || 850, c.size[1]];
     if (key === "h") c.size = [c.size[0], Number(inp.value) || 1250];
@@ -6234,12 +7348,37 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "north") Number(inp.value) ? (c.north = Number(inp.value)) : delete c.north;
     if (key === "sun") inp.checked ? delete c.sun : (c.sun = false);
     if (key === "light_3d") inp.checked ? delete c.light_3d : (c.light_3d = false);
+    if (key === "walls") {
+      const o = { ...(c.view_3d || {}) };
+      inp.value ? (o.walls = inp.value) : delete o.walls;
+      Object.keys(o).length ? (c.view_3d = o) : delete c.view_3d;
+    }
     this._emit();
     this._renderStage();
   }
 
+  /** How many area devices could be added to the rooms on this floor. */
+  _areaTotal() {
+    if (!this._hass || !this._hass.areas) return 0;
+    const seen = new Set();
+    this._config.rooms.forEach((r) => areaSuggestions(this._hass, this._full, roomArea(this._hass, r)).forEach((x) => seen.add(x.id)));
+    return seen.size;
+  }
+
   _action(act) {
     const c = this._config;
+    if (act === "area-all") {
+      // Each entity goes to the first room linked to its area.
+      const done = new Set();
+      c.rooms.forEach((r, ri) => {
+        const ids = areaSuggestions(this._hass, this._full, roomArea(this._hass, r)).map((x) => x.id).filter((id) => !done.has(id));
+        ids.forEach((id) => done.add(id));
+        this._addFromArea(ri, ids);
+      });
+      this._emit();
+      this._render();
+      return;
+    }
     const [W, H] = c.size;
     if (act === "add-dev" || act === "add-label") {
       const d = { entity: "", x: Math.round(W / 2), y: Math.round(H / 2) };
