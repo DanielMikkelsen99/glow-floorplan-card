@@ -157,6 +157,14 @@ Alle andre møbler kan få en **LED-strimmel i bunden**: skriv lys-enheden i **L
 
 Fjernsynets lys flimrer en smule, mens det er tændt, som om noget afspilles.
 
+### Hurtigpanel: styr alt fra plantegningen
+
+Hold fingeren på en lampe, en enhed eller et rum i et halvt sekund, så åbner et lille panel direkte på kortet: lysstyrke, farvetemperatur og farver for lamper; tænd/sluk for kontakter; position for gardiner; temperatur for radiatorer; afspilning og lydstyrke for højttalere; start/pause/hjem for robotter. Et rum viser alle sine lamper samlet, rummets øvrige enheder og – med Glow Vacuum Map – knapperne **Støvsug / Mop / Begge** og **+ Vælg flere rum**. **Detaljer** åbner Home Assistants eget vindue.
+
+### Kameraer
+
+Et kamera på kortet viser sit synsfelt som en blød kegle. Retning, vinkel og længde indstilles under enheden i editoren. Tryk på kameraet viser live-billedet oven på plantegningen.
+
 ### Udelamper, garageport, biler og gardiner
 
 - **Udelamper** (*Udelampe – op/ned* og *Udelampe – lanterne* under *Ude & biler*): sæt dem på ydersiden af en væg med ryggen mod muren. Med en lys-enhed lyser de jorden foran huset op og muren op/ned. Tryk tænder/slukker.
