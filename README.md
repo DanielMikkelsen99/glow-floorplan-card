@@ -396,6 +396,41 @@ furniture:
     charging: binary_sensor.bil_lader
 ```
 
+### Electric cars: battery, range and a menu
+
+A car shows its **battery %, range and ⚡ while charging** right on the plan. Hold the car for its menu: battery bar, range, charging state, **cabin temperature**, **climate** (− set point + and start/stop), **defrost** and the car's locks and hatches. The entities are found by themselves on the car's own device (from its `entity`/`charging`); set `battery`, `range`, `climate`, `cabin`, `defrost` or `controls` to choose them yourself, or `auto: false` to switch the search off.
+
+### Heating and cooling
+
+- **Radiators** (`radiator`) and **air conditioners** (`air_conditioner`, a wall unit high up) under *Varme & køling*, with `entity: climate.xxx`. A radiator glows warm while it heats; an air conditioner blows blue air while it cools (red while it heats). Hold for − set point + in steps of 0.5 °C (several taps add up and are sent once) and the hvac modes.
+- **Floor heating**: `heating: climate.xxx` on a room tints the floor warm while it heats. Holding the room shows a − / + row for its floor heating and for every radiator and air conditioner in it.
+
+### 3D walls and floor-to-ceiling windows
+
+- `view_3d: { walls: full }` draws the walls to the ceiling in the turnable 3D view, `walls: low` only a low edge; without it they stay half height. The 2D view is unchanged.
+- A window with `full: true` (*Gulv til loft*) has no sill: glass, sunlight and blind go all the way down to the floor.
+
+### Music: drag it to another speaker
+
+A speaker that is playing and can be grouped (Sonos and other players with grouping) gets a small note. Drag the note onto another speaker on the plan: the other speaker joins, the first one leaves, and the music carries on there.
+
+### Rooms linked to Home Assistant areas
+
+A room belongs to the area with the same name (or the one chosen under *Område*). The room panel in the editor lists the area's devices that are not on the plan yet: **+** puts one in the room, **Bevægelse** makes a motion sensor the room's motion, **Tilføj alle** takes them all. In the *Rum* tab, **+ Enheder fra områder** fills every room in one go. Hidden and configuration entities, batteries and the like are left out.
+
+### Kiosk view and guest mode
+
+For a wall tablet. `kiosk: true` turns the card into a full-screen kiosk when the dashboard address ends with `?kiosk` (other devices see the normal card); `kiosk: always` does it everywhere (for a dashboard of its own). Home Assistant's sidebar and header are hidden. Beside the plan: clock, date and weather, floor buttons, **scenes** (`kiosk_scenes`), **"Lige nu"** (lights on with a switch-off button, open doors and windows, robots running, music playing, and `kiosk_status` entities) and the alarm (`kiosk_alarm`, the first one by default). `kiosk_alerts` (e.g. water leak, smoke) fill the screen until tapped away. After `kiosk_idle` seconds (60) it returns to the overview; at night it dims (`kiosk_dim: false` to turn off). Hold the clock for 3 seconds to leave the kiosk.
+
+**Guest mode** limits what can be used in the kiosk while `guest_entity` (an input_boolean or switch) is on. The lock button in the kiosk turns it on and off and asks for a PIN (`guest_pin_hash`, set in the editor; only a hash is stored). `guest_allow` lists what guests may use (default lights, music/TV, heating, covers, fans and scenes; also `script`, `switch`, `vacuum`, `lock`, `garage`, `camera`). Guests get no *Detaljer* and cannot use the alarm. Other devices and dashboards are not affected.
+
+```yaml
+kiosk: true
+kiosk_scenes: [scene.godmorgen, scene.film, scene.godnat]
+kiosk_alerts: [binary_sensor.vandlaek]
+guest_entity: input_boolean.gaester
+```
+
 ### Build a floor from your vacuum map
 
 With [Glow Vacuum Map](https://github.com/DanielMikkelsen99/glow-vacuum-map) installed, an empty floor in the editor shows **Byg etagen fra støvsugerkort**: it builds the floor's rooms from the rooms on your robot vacuum's map, in real size (1 unit = 12 mm), so furniture fits. Where the map's room frames overlap, the smallest room gets the area and bigger rooms become L shapes, so nothing overlaps. Pick a turn (0/90/180/270°) and mirror to match your own drawing; the canvas grows when the home does not fit. As long as the floor holds only the built rooms, **Byg igen** rebuilds it with another turn. The rooms keep the vacuum's names (and a `vacuum_room` id), so the robot's live position finds them straight away; adjust the walls under **Rum** afterwards.

@@ -172,6 +172,37 @@ Et kamera på kortet viser sit synsfelt som en blød kegle. Retning, vinkel og l
 - **Biler**: sedan, stationcar og elbil-SUV med farvevalg. *Hjemme/væk* (device_tracker, person eller binary_sensor) viser bilen, når den er hjemme, ellers en stiplet p-plads. *Lader* får ladestikket til at lyse grønt.
 - **Gardiner** på vinduer: vælg *Rullegardin* eller *Persienne* og skriv gardinets enhed. Kortet viser, hvor langt det er trukket ned (og persiennens vinkel), og solindfaldet gennem vinduet bliver mindre tilsvarende.
 
+### Elbiler: batteri, rækkevidde og menu
+
+Bilen viser **batteri i %, rækkevidde og ⚡, når den lader** direkte på plantegningen. Hold fingeren på bilen for dens menu: batteri, rækkevidde, ladestatus, **kabinetemperatur**, **klima** (− temperatur + og start/stop), **afisning** og bilens låse og klapper. Enhederne findes selv blandt bilens egne enheder; vil du vælge dem selv, står felterne under bilen i editoren (grå tekst = det, kortet har fundet).
+
+### Radiatorer, aircondition og gulvvarme
+
+- **Radiator** og **Aircondition** findes under *Varme & køling* i møbellisten. Vælg termostaten (climate). Radiatoren gløder varmt, når den varmer; airconditionen blæser blå luft, når den køler.
+- **Gulvvarme** vælges på rummet; gulvet bliver varmt farvet, mens det varmer.
+- Hold fingeren på en radiator, en aircondition eller et rum: − og + justerer 0,5 °C ad gangen (flere tryk lægges sammen og sendes samlet), med den ønskede temperatur i midten og den aktuelle under.
+
+### Vægge i 3D og vinduer fra gulv til loft
+
+- Under *Kortindstillinger → Vægge i 3D*: *Som nu*, *Fuld højde* (til loftet) eller *Kun en lav kant*. Gælder 3D-visningen; 2D er uændret.
+- Sæt flueben i *Gulv til loft* på et vindue, så glasset (og solindfald og gardin) går helt ned til gulvet.
+
+### Flyt musikken mellem højttalere
+
+En højttaler, der spiller og kan grupperes (f.eks. Sonos), får en lille node. Træk noden hen på en anden højttaler på plantegningen, så flytter musikken derhen og fortsætter.
+
+### Rum koblet til områder
+
+Et rum hører til området i Home Assistant med samme navn (eller det, du vælger under *Område*). Når du vælger rummet i editoren, ser du områdets enheder, der ikke er på plantegningen endnu: **+** sætter én ind i rummet, **Bevægelse** gør en bevægelsessensor til rummets, og **Tilføj alle** tager dem alle. Under fanen *Rum* fylder **+ Enheder fra områder** alle rum på én gang.
+
+### Kioskvisning og gæstetilstand
+
+Til en tablet på væggen. Under *Kioskvisning og gæstetilstand* i editoren:
+- *Når adressen ender på ?kiosk*: dashboardet åbnet med `?kiosk` (f.eks. `/dashboard-forside/0?kiosk`) bliver til kiosk; telefoner uden `?kiosk` ser det normale kort. *Altid* bruges til et dashboard kun til tabletten.
+- Home Assistants menu og topbjælke skjules. Ved siden af plantegningen: ur, dato, vejr, etageknapper, **scener**, **Lige nu** (tændte lys med Sluk-knap, åbne døre/vinduer, robotter, musik) og alarmen. **Advarsler** (vandlæk, røg …) fylder skærmen, indtil man trykker dem væk.
+- Efter et minut uden berøring går den tilbage til oversigten; om natten dæmpes skærmen. Hold på uret i 3 sekunder for at forlade kiosken.
+- **Gæstetilstand** slås til og fra med lås-knappen i kiosken og kræver PIN-koden. Den styres af en kontakt (input_boolean), og mens den er tændt, kan tabletten kun bruge det, du har krydset af under *Gæster må*. Telefoner og andre dashboards påvirkes ikke.
+
 ### Byg en etage fra støvsugerkortet
 
 Har du **Glow Vacuum Map**, viser en tom etage i editoren **Byg etagen fra støvsugerkort**. Rummene bygges i rigtig størrelse ud fra støvsugerens rum (1 enhed = 12 mm), så møblerne passer. Hvor rummenes rammer overlapper, får det mindste rum pladsen, og større rum bliver L-formede. Vælg drejning og evt. spejlvending, så det vender som din tegning; lærredet vokser, hvis huset ikke kan være der. Så længe etagen kun har de byggede rum, kan du trykke **Byg igen** med en anden drejning. Rummene beholder støvsugerens navne, så robotten straks findes på kortet. Ret væggene til under **Rum** bagefter.
