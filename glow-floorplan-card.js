@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -90,6 +90,436 @@ const slug = (s) =>
 function fireEvent(node, type, detail) {
   node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
 }
+
+/* ---------- Language ---------- */
+
+/** "da" or "en" for the card being drawn: `language` in the config, else Home Assistant's language. */
+let LANG = "da";
+function setLang(config, hass) {
+  const want = config && config.language && config.language !== "auto" ? config.language : (hass && ((hass.locale && hass.locale.language) || hass.language)) || "da";
+  LANG = String(want).toLowerCase().startsWith("da") ? "da" : "en";
+  return LANG;
+}
+
+/** Translates a Danish UI text (the key) to English when needed; {x} are filled from vars. */
+function tx(key, vars) {
+  let out = LANG === "da" ? key : EN[key] !== undefined ? EN[key] : key;
+  if (LANG !== "da" && EN[key] === undefined && typeof window !== "undefined" && window.__glowMissing) window.__glowMissing.add(key);
+  if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined ? m : vars[k]));
+  return out;
+}
+
+/**
+ * Translates the static texts of freshly built HTML (text and title/placeholder) in English.
+ * Plans (svg), entity lists (datalist) and anything marked data-nt (names from Home Assistant) are left alone.
+ */
+function localize(root) {
+  if (LANG === "da" || !root) return;
+  const skip = (el) => el.tagName === "svg" || el.tagName === "STYLE" || el.tagName === "DATALIST" || el.tagName === "SCRIPT" || (el.hasAttribute && el.hasAttribute("data-nt"));
+  const walker = document.createTreeWalker(root, 1 | 4, {
+    acceptNode: (n) => (n.nodeType === 1 && skip(n) ? 2 : 1),
+  });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === 3) {
+      const raw = n.nodeValue;
+      const str = raw.trim();
+      if (!str || !/[A-Za-zÆØÅæøå]/.test(str)) continue;
+      const out = tx(str);
+      if (out !== str) n.nodeValue = raw.replace(str, out);
+      continue;
+    }
+    for (const a of ["title", "placeholder", "aria-label", "label"]) {
+      if (a === "label" && n.tagName !== "OPTGROUP") continue;
+      if (!n.hasAttribute(a) || (a === "title" && n.classList.contains("dev"))) continue;
+      const v = n.getAttribute(a);
+      if (/[A-Za-zÆØÅæøå]/.test(v) && !/^[a-z_]+\.[a-z0-9_]+/.test(v)) n.setAttribute(a, tx(v));
+    }
+  }
+}
+
+/* English texts, keyed by the Danish text. */
+const EN = {
+  "Skift mellem 2D og 3D": "Switch between 2D and 3D",
+  "Nulstil drejning og zoom": "Reset turn and zoom",
+  "Luk": "Close",
+  "Sluk": "Turn off",
+  "Tænd": "Turn on",
+  "Detaljer": "Details",
+  "nu {t}°": "now {t}°",
+  "varmer": "heating",
+  "køler": "cooling",
+  "Fra": "Off",
+  "Varme": "Heat",
+  "Køl": "Cool",
+  "Auto": "Auto",
+  "Affugt": "Dry",
+  "Blæser": "Fan",
+  "Start": "Start",
+  "Pause": "Pause",
+  "Hjem": "Home",
+  "Lås op": "Unlock",
+  "Lås": "Lock",
+  "Kør": "Run",
+  "Hjemme": "Home",
+  "Væk": "Away",
+  "Lader": "Charging",
+  "Lader ikke": "Not charging",
+  "Kabine {t}°": "Cabin {t}°",
+  "Klima": "Climate",
+  "Start klima": "Start climate",
+  "Stop klima": "Stop climate",
+  "Afis ruder": "Defrost windows",
+  "Afisning kører": "Defrosting",
+  "{n} af {m} tændt": "{n} of {m} on",
+  "Lys slukket": "Lights off",
+  "Støvsug": "Vacuum",
+  "Mop": "Mop",
+  "Begge": "Both",
+  "– vælg rum": "– pick rooms",
+  "Robotstøvsuger": "Robot vacuum",
+  "Tryk på rummene på kortet for at vælge flere.": "Tap the rooms on the plan to pick more.",
+  "+ Vælg flere rum": "+ Pick more rooms",
+  "Opdater Glow Vacuum Map for at støvsuge rummet herfra.": "Update Glow Vacuum Map to clean the room from here.",
+  "Låst i gæstetilstand": "Locked in guest mode",
+  "Hold i 3 sekunder for at forlade kioskvisningen": "Hold for 3 seconds to leave the kiosk view",
+  "Gæstetilstand": "Guest mode",
+  "Gæstetilstand er slået til": "Guest mode is on",
+  "Gæstetilstand er slået fra": "Guest mode is off",
+  "{n} lys tændt": "{n} lights on",
+  "{n} døre og vinduer er åbne": "{n} doors and windows are open",
+  "{name} er åben": "{name} is open",
+  "{name} kører": "{name} is running",
+  "{name} kører hjem": "{name} is returning",
+  "{name} spiller": "{name} is playing",
+  "Alt er roligt": "All quiet",
+  "Frakoblet": "Disarmed",
+  "Tilkoblet – hjemme": "Armed – home",
+  "Tilkoblet – ude": "Armed – away",
+  "Tilkoblet – nat": "Armed – night",
+  "Tilkoblet – ferie": "Armed – vacation",
+  "Tilkoblet": "Armed",
+  "Tilkobler …": "Arming …",
+  "Venter …": "Pending …",
+  "Frakobler …": "Disarming …",
+  "Udløst!": "Triggered!",
+  "Scener": "Scenes",
+  "Lige nu": "Right now",
+  "Frakobl": "Disarm",
+  "Tilkobl": "Arm",
+  "Tryk for at lukke": "Tap to close",
+  "Sol": "Sunny",
+  "Klart": "Clear",
+  "Delvis skyet": "Partly cloudy",
+  "Skyet": "Cloudy",
+  "Regn": "Rain",
+  "Skybrud": "Pouring",
+  "Sne": "Snow",
+  "Slud": "Sleet",
+  "Tåge": "Fog",
+  "Blæst": "Windy",
+  "Torden": "Thunder",
+  "Torden og regn": "Thunder and rain",
+  "Hagl": "Hail",
+  "Usædvanligt vejr": "Unusual weather",
+  "Slå gæstetilstand til": "Turn guest mode on",
+  "Slå gæstetilstand fra": "Turn guest mode off",
+  "Forlad kioskvisning": "Leave kiosk view",
+  "Annullér": "Cancel",
+  "Forkert kode": "Wrong code",
+  "Vent {n} sekunder": "Wait {n} seconds",
+  "Musikken flyttes til {name}": "Moving the music to {name}",
+  "Kunne ikke flytte musikken: {err}": "Could not move the music: {err}",
+  "Ingen andre højttalere at flytte til": "No other speakers to move to",
+  "Træk tonen hen på en anden højttaler for at flytte musikken": "Drag the note onto another speaker to move the music",
+  "Ugyldig konfiguration": "Invalid configuration",
+  "Fandt ingen {card} i {path}": "No {card} found in {path}",
+  "+ Enheder fra områder ({n})": "+ Devices from areas ({n})",
+  "+ Møbel eller lampe …": "+ Furniture or lamp …",
+  "{n} fundet …": "{n} found …",
+  "Intet fundet": "Nothing found",
+  "Slet etage": "Delete floor",
+  "Bekræft: slet etage": "Confirm: delete floor",
+  "Enheder": "Devices",
+  "Rum": "Rooms",
+  "Åbninger": "Openings",
+  "Døre & vinduer": "Doors & windows",
+  "Møbler": "Furniture",
+  "+ Enhed": "+ Device",
+  "+ Måling": "+ Reading",
+  "Etage": "Floor",
+  "Navn på etagen": "Floor name",
+  "Flyt etagen til venstre": "Move the floor left",
+  "Flyt etagen til højre": "Move the floor right",
+  "Etagen der vises, når plantegningen åbnes": "The floor shown when the plan opens",
+  "★ Standard": "★ Default",
+  "+ Etage": "+ Floor",
+  "Træk ikonerne på plads. Klik på et ikon for at ændre det. En lampe lyser det rum op, den står i.": "Drag the icons into place. Click an icon to change it. A lamp lights up the room it stands in.",
+  "Kortindstillinger": "Card settings",
+  "Sprog": "Language",
+  "Automatisk (Home Assistants sprog)": "Automatic (Home Assistant's language)",
+  "Titel": "Title",
+  "Størrelse": "Size",
+  "Tema": "Theme",
+  "Auto (sol)": "Auto (sun)",
+  "Dag": "Day",
+  "Nat": "Night",
+  "Glødstyrke": "Glow strength",
+  "Test bevægelse": "Test motion",
+  "Nord": "North",
+  "Op": "Up",
+  "Højre": "Right",
+  "Ned": "Down",
+  "Venstre": "Left",
+  "Hvor nord vender på tegningen (solen i 3D)": "Where north is on the drawing (the sun in 3D)",
+  "Sol i 3D": "Sun in 3D",
+  "Lys på vægge": "Light on walls",
+  "Vægge i 3D": "Walls in 3D",
+  "Som nu (halv højde)": "As now (half height)",
+  "Fuld højde": "Full height",
+  "Kun en lav kant": "Only a low edge",
+  "Kioskvisning og gæstetilstand": "Kiosk view and guest mode",
+  "Kioskvisning": "Kiosk view",
+  "Når adressen ender på ?kiosk": "When the address ends with ?kiosk",
+  "Altid (eget dashboard)": "Always (own dashboard)",
+  "Plantegningen fylder hele skærmen med ur, vejr, scener og \"Lige nu\" ved siden af. Home Assistants menu skjules. Hold på uret i 3 sekunder for at forlade den.": "The plan fills the whole screen with clock, weather, scenes and \"Right now\" beside it. Home Assistant's menu is hidden. Hold the clock for 3 seconds to leave.",
+  "Vejr": "Weather",
+  "Første vejr-entitet": "First weather entity",
+  "Alarm": "Alarm",
+  "Første alarm, hvis der er en": "First alarm, if there is one",
+  "Advarsler": "Alerts",
+  "Fylder skærmen, når de er tændt, indtil man trykker dem væk.": "Fill the screen while they are on, until tapped away.",
+  "Mere i \"Lige nu\"": "More in \"Right now\"",
+  "Tilbage efter": "Back after",
+  "sekunder uden berøring": "seconds without touch",
+  "Dæmp om natten": "Dim at night",
+  "Gæstetilstand (kun i kioskvisning)": "Guest mode (kiosk view only)",
+  "Kontakt": "Switch",
+  "PIN-kode": "PIN code",
+  "PIN er sat – skriv en ny for at skifte": "PIN is set – type a new one to change it",
+  "4–8 cifre": "4–8 digits",
+  "Kræves for at slå gæstetilstand til og fra på tabletten. Kun et hash af koden gemmes.": "Needed to turn guest mode on and off on the tablet. Only a hash of the code is stored.",
+  "Koden skal være 4–8 cifre": "The code must be 4–8 digits",
+  "PIN er gemt": "PIN saved",
+  "Gæster må": "Guests may use",
+  "Lys": "Lights",
+  "Musik og TV": "Music and TV",
+  "Gardiner": "Covers",
+  "Ventilatorer": "Fans",
+  "Scripts": "Scripts",
+  "Kontakter": "Switches",
+  "Låse": "Locks",
+  "Garageport": "Garage door",
+  "Kameraer": "Cameras",
+  "Enhed": "Device",
+  "Entitet": "Entity",
+  "Ikon": "Icon",
+  "Tryk": "Tap",
+  "Hold": "Hold",
+  "Automatisk": "Automatic",
+  "Tænd/sluk": "Toggle",
+  "Vis detaljer": "Show details",
+  "Gå til side": "Go to page",
+  "Ingen": "None",
+  "Gløder": "Glows",
+  "Automatisk (lamper)": "Automatic (lamps)",
+  "Ja": "Yes",
+  "Nej": "No",
+  "Position": "Position",
+  "Slet": "Delete",
+  "Kopiér": "Copy",
+  "Sti": "Path",
+  "Måling": "Reading",
+  "Synsfelt": "Field of view",
+  "Vis kegle": "Show cone",
+  "Skjul": "Hide",
+  "Retning": "Direction",
+  "° (0 = op, 90 = højre)": "° (0 = up, 90 = right)",
+  "Vinkel / længde": "Angle / length",
+  "Tryk på kameraet på kortet viser live-billede; hold for hurtigpanel.": "Tapping the camera on the plan shows the live picture; hold for the quick panel.",
+  "Sætter alle enheder fra Home Assistants områder ind i de rum, der hedder det samme (eller er koblet til området)": "Puts every device from Home Assistant's areas into the rooms with the same name (or linked to the area)",
+  "+ Rum": "+ Room",
+  "Klik på et rum og træk det for at flytte det (ikonerne i rummet følger med). Træk i hjørnerne – de snapper vandret og lodret. Den blå prik flytter navnet. Hold Alt for at flytte frit.": "Click a room and drag it to move it (the icons in the room come along). Drag the corners – they snap horizontally and vertically. The blue dot moves the name. Hold Alt to move freely.",
+  "Samme navn": "Same name",
+  "I {area}, ikke på plantegningen ({n})": "In {area}, not on the plan ({n})",
+  "Alle enheder i {area} er på plantegningen.": "All devices in {area} are on the plan.",
+  "Navn": "Name",
+  "Bevægelse": "Motion",
+  "Tryk på rum": "Room tap",
+  "fx light.stue (valgfri)": "e.g. light.living_room (optional)",
+  "Gulvvarme": "Floor heating",
+  "Gulv": "Floor",
+  "Intet (ensfarvet)": "None (plain)",
+  "Gulvtæppe": "Carpet",
+  "Fliser": "Tiles",
+  "Klinker": "Stone tiles",
+  "Træ (plankegulv)": "Wood (planks)",
+  "Sildeben": "Herringbone",
+  "Laminat": "Laminate",
+  "Vis navn": "Show name",
+  "Område": "Area",
+  "Intet": "None",
+  "Tilføj alle": "Add all",
+  "Sæt på plantegningen i rummet": "Put it on the plan in this room",
+  "Brug som rummets bevægelsessensor": "Use as the room's motion sensor",
+  "+ Hjørne": "+ Corner",
+  "− Hjørne": "− Corner",
+  "Slet rum": "Delete room",
+  "Lamper behøver ikke at blive valgt her: alle lamper, der står i rummet, får det til at gløde.": "Lamps need not be chosen here: every lamp in the room makes it glow.",
+  "Vælg rummets område i Home Assistant for at få dets enheder foreslået.": "Pick the room's area in Home Assistant to get its devices suggested.",
+  "+ Åbning": "+ Opening",
+  "En åbning fjerner væggen mellem to rum. Træk i enderne – de snapper til væggene og til 90°. Den udfyldte prik i midten flytter hele åbningen. Hold Alt for at flytte frit.": "An opening removes the wall between two rooms. Drag the ends – they snap to the walls and to 90°. The filled dot in the middle moves the whole opening. Hold Alt to move freely.",
+  "Åbning": "Opening",
+  "Til": "To",
+  "Bredde": "Width",
+  "Automatisk (vægtykkelse)": "Automatic (wall thickness)",
+  "Stiplet linje": "Dashed line",
+  "↻ Drej 90°": "↻ Turn 90°",
+  "↺ 90°": "↺ 90°",
+  "Gør til dør": "Make it a door",
+  "+ Dør": "+ Door",
+  "+ Vindue": "+ Window",
+  "Tegn døre og vinduer i væggene. Træk i enderne (de snapper til væggene) – den første ende er hængslet. Vælg en sensor, så vises døren åben, når sensoren melder åben.": "Draw doors and windows in the walls. Drag the ends (they snap to the walls) – the first end is the hinge. Pick a sensor and the door is drawn open while the sensor reports open.",
+  "Dør": "Door",
+  "Type": "Type",
+  "Vindue": "Window",
+  "Åbning (uden dør)": "Opening (no door)",
+  "Fløje": "Leaves",
+  "Én fløj": "One leaf",
+  "To fløje": "Two leaves",
+  "Sensor": "Sensor",
+  "⇅ Vend åbningsretning": "⇅ Flip swing",
+  "⇆ Vend hængsel": "⇆ Flip hinge",
+  "Den orange prik er hængslet. Ctrl+C / Ctrl+V kopierer det valgte. Uden sensor vises døren lukket, og den stiplede bue viser, hvordan den åbner.": "The orange dot is the hinge. Ctrl+C / Ctrl+V copies the selection. Without a sensor the door is drawn closed, and the dashed arc shows how it opens.",
+  "Den orange prik er hængslet. Ctrl+C / Ctrl+V kopierer det valgte. Uden sensor vises vinduet lukket, og den stiplede bue viser, hvordan den åbner.": "The orange dot is the hinge. Ctrl+C / Ctrl+V copies the selection. Without a sensor the window is drawn closed, and the dashed arc shows how it opens.",
+  "Gardin": "Blind",
+  "Rullegardin": "Roller blind",
+  "Persienne": "Venetian blind",
+  "Fast vindue": "Fixed window",
+  "Gulv til loft": "Floor to ceiling",
+  "Porten viser, hvor åben den er (cover med position, ellers åben/lukket). Tryk på porten på kortet åbner/lukker den; hold for detaljer.": "The door shows how far it is open (a cover with position, else open/closed). Tapping it on the plan opens/closes it; hold for details.",
+  "Gardin-enhed": "Blind entity",
+  "Søg møbel eller lampe …": "Search furniture or lamp …",
+  "Lamper & lys": "Lamps & lights",
+  "Stue": "Living room",
+  "Soveværelse": "Bedroom",
+  "Køkken & spisestue": "Kitchen & dining",
+  "Bad & bryggers": "Bath & utility",
+  "Varme & køling": "Heating & cooling",
+  "Kontor & andet": "Office & other",
+  "Ude & biler": "Outdoor & cars",
+  "Andet": "Other",
+  "Loftlampe – plafond": "Ceiling light – flush",
+  "Spot (indbygget)": "Spot (recessed)",
+  "Spotskinne": "Spot rail",
+  "Pendel – kuppel": "Pendant – dome",
+  "Pendel – kugle": "Pendant – globe",
+  "Pendel – klynge": "Pendant – cluster",
+  "Pendel – stang": "Pendant – bar",
+  "Standerlampe": "Floor lamp",
+  "Bordlampe": "Table lamp",
+  "Sofa, 2 pers.": "Sofa, 2 seats",
+  "Sofa, 3 pers.": "Sofa, 3 seats",
+  "Hjørnesofa": "Corner sofa",
+  "Lænestol": "Armchair",
+  "Sofabord": "Coffee table",
+  "Sidebord": "Side table",
+  "Fjernsyn": "TV",
+  "TV-bord": "TV bench",
+  "Reol": "Bookshelf",
+  "Tæppe (gulv)": "Rug (floor)",
+  "Plante": "Plant",
+  "Enkeltseng": "Single bed",
+  "Dobbeltseng": "Double bed",
+  "Tremmeseng": "Crib",
+  "Natbord": "Nightstand",
+  "Kommode": "Dresser",
+  "Skab": "Cabinet",
+  "Køkkenbord": "Kitchen counter",
+  "Køkkenbord (tomt)": "Counter (plain)",
+  "Køkkenø": "Kitchen island",
+  "Køleskab (højt)": "Fridge (tall)",
+  "Barstol": "Bar stool",
+  "Spisebord": "Dining table",
+  "Bænk": "Bench",
+  "Toilet": "Toilet",
+  "Bruser": "Shower",
+  "Brusekabine": "Shower cabin",
+  "Badekar": "Bathtub",
+  "Håndvask": "Sink",
+  "Håndvask (væghængt)": "Washbasin (wall-hung)",
+  "Vaskemaskine": "Washing machine",
+  "Tørretumbler": "Dryer",
+  "Radiator": "Radiator",
+  "Aircondition (vægenhed)": "Air conditioner (wall unit)",
+  "Skrivebord m. kontorstol": "Desk with office chair",
+  "Skrivebord (uden stol)": "Desk (no chair)",
+  "Kontorstol": "Office chair",
+  "Trappe op": "Stairs up",
+  "Trappe ned": "Stairs down",
+  "Udelampe – op/ned": "Outdoor lamp – up/down",
+  "Udelampe – lanterne": "Outdoor lamp – lantern",
+  "Bil – sedan": "Car – sedan",
+  "Bil – stationcar": "Car – estate",
+  "Bil – elbil-SUV": "Car – electric SUV",
+  "Vælg et møbel i listen for at tilføje det. Træk det på plads – det snapper til væggene. Træk i den blå prik for at ændre størrelsen, og drej det i panelet. Hold Alt for at flytte frit.": "Pick a piece in the list to add it. Drag it into place – it snaps to the walls. Drag the blue dot to resize it, and turn it in the panel. Hold Alt to move freely.",
+  "Møbel": "Furniture",
+  "Dybde": "Depth",
+  "LED i bunden": "LED underneath",
+  "Drejning": "Rotation",
+  "LED-side": "LED side",
+  "Automatisk (forside)": "Automatic (front)",
+  "Automatisk (hele vejen rundt)": "Automatic (all the way round)",
+  "Forside": "Front",
+  "Hele vejen rundt": "All the way round",
+  "Forside og ender": "Front and ends",
+  "Bagside": "Back",
+  "Tryk på lampen på kortet tænder/slukker den; hold for detaljer.": "Tapping the lamp on the plan toggles it; hold for details.",
+  "Standby under": "Standby below",
+  "W – over det lyser skærmen": "W – above it the screen lights up",
+  "Termostat": "Thermostat",
+  "Radiatoren gløder varmt, når den varmer. Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.": "The radiator glows warm while it heats. Hold it for − and + (0.5 °C at a time); tap for details. The front is the long side facing into the room.",
+  "Blæser blå luft, når den køler (rød, når den varmer). Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.": "Blows blue air while it cools (red while it heats). Hold it for − and + (0.5 °C at a time); tap for details. The front is the long side facing into the room.",
+  "Farve": "Colour",
+  "Hvid": "White",
+  "Sort": "Black",
+  "Sølv": "Silver",
+  "Grå": "Grey",
+  "Blå": "Blue",
+  "Rød": "Red",
+  "Grøn": "Green",
+  "Sand": "Sand",
+  "Hjemme/væk": "Home/away",
+  "Batteri": "Battery",
+  "Rækkevidde": "Range",
+  "Afisning": "Defrost",
+  "Flere knapper": "More buttons",
+  "Er enheden væk (not_home/off), vises en stiplet p-plads. Lader bilen, lyser ladestikket grønt. Batteri og rækkevidde står på bilen. Tryk = detaljer; hold = bilens menu med klima, afisning og kabinetemperatur. Tomme felter findes selv blandt bilens egne enheder (grå tekst = fundet).": "When the entity is away (not_home/off) a dashed parking space is shown. While the car charges, the charge port lights green. Battery and range are shown on the car. Tap = details; hold = the car's menu with climate, defrost and cabin temperature. Empty fields are found among the car's own entities (grey text = found).",
+  "Skærm": "Shade",
+  "Glat metal": "Smooth metal",
+  "Opalglas": "Opal glass",
+  "Stof / linned": "Fabric / linen",
+  "Rispapir": "Rice paper",
+  "Flet / rattan": "Wicker / rattan",
+  "Træ-lameller": "Wood slats",
+  "Standard": "Standard",
+  "Messing": "Brass",
+  "Træ": "Wood",
+  "Naturfiber": "Natural fibre",
+  "Højde": "Height",
+  "underkant over gulv (140 ≈ 1,7 m)": "bottom above the floor (140 ≈ 1.7 m)",
+  "Mount": "Mount",
+  "Tom etage. Har du <b>Glow Vacuum Map</b>, kan etagen bygges ud fra støvsugerens kort med rigtige størrelser.": "Empty floor. With <b>Glow Vacuum Map</b> the floor can be built from your vacuum's map in true size.",
+  "Byg igen fra støvsugerkort": "Build again from the vacuum map",
+  "Byg etagen fra støvsugerkort": "Build the floor from the vacuum map",
+  "Kort": "Map",
+  "{n} rum": "{n} rooms",
+  "Spejlvend": "Mirror",
+  "Byg igen": "Build again",
+  "Byg etage": "Build floor",
+  "Rummene bygges i rigtig størrelse ud fra støvsugerens rum-rammer. Hvor rammerne overlapper, får det mindste rum pladsen. Ret bagefter væggene til under <b>Rum</b>.": "The rooms are built in true size from the vacuum's room frames. Where the frames overlap, the smallest room gets the space. Adjust the walls afterwards under <b>Rooms</b>.",
+  "Så længe etagen kun har de byggede rum, kan du bygge igen med en anden drejning.": "As long as the floor only has the built rooms, you can build again with another rotation.",
+  "Dette kort henter sin plantegning fra <b>{src}</b>. Rediger plantegningen dér – ændringer vises automatisk her. Brug kodeeditoren for at fjerne <code>layout_from</code>.": "This card takes its plan from <b>{src}</b>. Edit the plan there – changes show up here automatically. Use the code editor to remove <code>layout_from</code>.",
+};
 
 /* ---------- Kiosk and guest mode helpers ---------- */
 
@@ -3620,7 +4050,7 @@ class Renderer {
         const [w, h] = furnitureSize(f);
         const [lx, ty] = fr.pos(f.x + w / 2, f.y + h / 2);
         const lvl = num(b) ? parseFloat(b.state) : 100;
-        return `<div class="carchip${ch ? " ch" : ""}${lvl <= 20 ? " low" : ""}" style="left:${lx.toFixed(3)}%;top:${ty.toFixed(3)}%">${ch ? "⚡ " : ""}${esc(parts.join(" · ") || "Lader")}</div>`;
+        return `<div class="carchip${ch ? " ch" : ""}${lvl <= 20 ? " low" : ""}" style="left:${lx.toFixed(3)}%;top:${ty.toFixed(3)}%">${ch ? "⚡ " : ""}${esc(parts.join(" · ") || tx("Lader"))}</div>`;
       })
       .join("");
   }
@@ -3642,7 +4072,7 @@ class Renderer {
             if (!isNaN(parseFloat(txt)) && d.decimals !== undefined) txt = Number(txt).toFixed(d.decimals);
             txt = `${d.prefix || ""}${txt}${d.attribute ? "" : unit ? " " + unit : ""}${d.suffix || ""}`;
           }
-          return `<div class="dev chip${una}" data-dev="${i}" style="left:${left}%;top:${top}%" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}">${esc(txt)}</div>`;
+          return `<div class="dev chip${una}" data-nt data-dev="${i}" style="left:${left}%;top:${top}%" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}">${esc(txt)}</div>`;
         }
         const icon = d.icon || (s && s.attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline";
         const size = d.size ? `--gfp-icon-size:${d.size}px;` : "";
@@ -4561,7 +4991,7 @@ class GlowFloorplanCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config) throw new Error("Ugyldig konfiguration");
+    if (!config) throw new Error(tx("Ugyldig konfiguration"));
     this._raw = config;
     this._layout = null;
     if (config.layout_from) {
@@ -4581,7 +5011,7 @@ class GlowFloorplanCard extends HTMLElement {
     try {
       const lv = await this._hass.callWS({ type: "lovelace/config", url_path: urlPath === "default" ? null : urlPath });
       const found = findCard(lv, (c) => c.type === `custom:${CARD_TAG}` && !c.layout_from);
-      if (!found) throw new Error(`Fandt ingen ${CARD_TAG} i ${urlPath}`);
+      if (!found) throw new Error(tx("Fandt ingen {card} i {path}", { card: CARD_TAG, path: urlPath }));
       const { layout_from, type, ...local } = this._raw;
       this._config = normalizeConfig({ ...found, ...local });
       this._layoutError = null;
@@ -4601,6 +5031,7 @@ class GlowFloorplanCard extends HTMLElement {
       this._loadShared();
     }
     this._render(false);
+    setLang(this._config, hass);
     if (this._kiosk) this._renderKioskSide();
     // Keep an open quick panel live (not while a slider is being dragged).
     if (this._qp && this._qpEl && this._qpEl.isConnected) this._renderQuick();
@@ -4714,9 +5145,10 @@ class GlowFloorplanCard extends HTMLElement {
 
   _render(force) {
     if (!this._config || !this._hass) return;
+    setLang(this._config, this._hass);
     if (this._turning) return; // redrawn when the gesture ends
     const { r, view, fi, turnable, angle } = this._makeRenderer();
-    let sig = view + fi + (angle === null ? "" : angle.toFixed(1)) + r.signature();
+    let sig = LANG + view + fi + (angle === null ? "" : angle.toFixed(1)) + r.signature();
     if (this._kioskOn()) sig += `|kiosk${this._guest() ? "G" : ""}`;
     if (this._config.floors.length > 1)
       this._config.floors.forEach((_, i) => i !== fi && (sig += new Renderer(floorView(this._config, i), this._hass).signature()));
@@ -4730,7 +5162,7 @@ class GlowFloorplanCard extends HTMLElement {
     const toggle = this._config.view_toggle === false ? "" :
       `<button class="viewbtn" title="Skift mellem 2D og 3D"><span class="${view === "2d" ? "on" : ""}">2D</span><span class="${view === "3d" ? "on" : ""}">3D</span></button>`;
     const floors = this._config.floors.length < 2 ? "" :
-      `<div class="floorbar">${this._config.floors.map((f, i) => {
+      `<div class="floorbar" data-nt>${this._config.floors.map((f, i) => {
         const a = i === fi ? { lit: false, motion: false } : this._floorActivity(i);
         const dot = a.motion ? `<i class="dot motion"></i>` : a.lit ? `<i class="dot lit"></i>` : "";
         return `<button data-floor="${i}" class="${i === fi ? "on" : ""}">${esc(f.name)}${dot}</button>`;
@@ -4765,6 +5197,7 @@ class GlowFloorplanCard extends HTMLElement {
           </div>
           <div class="kside"></div>
         </div>`;
+      localize(this.shadowRoot);
       this._kSideSig = "";
       this._kioskStart();
       this._renderKioskSide();
@@ -4775,6 +5208,7 @@ class GlowFloorplanCard extends HTMLElement {
       <ha-card>${title}${err}
         ${plan(floors || toggle || reset ? `${floors}${reset}${toggle}` : "")}
       </ha-card>`;
+      localize(this.shadowRoot);
     }
     this.shadowRoot.querySelectorAll(".floorbar button").forEach((b) => b.addEventListener("click", () => this._setFloor(Number(b.dataset.floor))));
     const btn = this.shadowRoot.querySelector(".viewbtn");
@@ -5075,7 +5509,7 @@ class GlowFloorplanCard extends HTMLElement {
       const t = this._fv.devices[Number(el.dataset.dev)];
       return t && t.entity !== src && canGroup(this._hass.states[t.entity]);
     });
-    if (!targets.length) return this._toast("mdi:speaker-off", "Ingen andre højttalere at flytte til");
+    if (!targets.length) return this._toast("mdi:speaker-off", tx("Ingen andre højttalere at flytte til"));
     targets.forEach((el) => el.classList.add("mtarget"));
     const ghost = document.createElement("div");
     ghost.className = "mghost";
@@ -5118,12 +5552,12 @@ class GlowFloorplanCard extends HTMLElement {
   async _moveMusic(src, dst) {
     const h = this._hass;
     const name = (h.states[dst] && h.states[dst].attributes.friendly_name) || dst;
-    this._toast("mdi:music-note", `Musikken flyttes til ${name}`);
+    this._toast("mdi:music-note", tx("Musikken flyttes til {name}", { name }));
     try {
       await h.callService("media_player", "join", { entity_id: src, group_members: [dst] });
       setTimeout(() => h.callService("media_player", "unjoin", { entity_id: src }), 1500);
     } catch (e) {
-      this._toast("mdi:alert", `Kunne ikke flytte musikken: ${(e && e.message) || e}`);
+      this._toast("mdi:alert", tx("Kunne ikke flytte musikken: {err}", { err: (e && e.message) || e }));
     }
   }
 
@@ -5166,7 +5600,9 @@ class GlowFloorplanCard extends HTMLElement {
     // The camera stream stays put; everything else is redrawn with live states.
     if (this._qp.kind === "camera" && el.isConnected && !place) return;
     el.className = `qp${this._qp.kind === "camera" ? " cam" : ""}`;
+    setLang(this._config, this._hass);
     el.innerHTML = this._quickHtml();
+    localize(el);
     if (!el.isConnected) this.shadowRoot.appendChild(el);
     if (this._qp.kind === "camera") this._mountStream(el.querySelector(".qcam"), this._qp.entity);
     if (place || !el.style.left) {
@@ -5272,7 +5708,7 @@ class GlowFloorplanCard extends HTMLElement {
       return `${st.state}${u ? ` ${u}` : ""}`;
     };
     if (q.kind === "camera") {
-      return `<div class="qh"><b>${esc(name(q.entity))}</b>${close}</div><div class="qcam"></div><div class="qrow">${more(q.entity)}</div>`;
+      return `<div class="qh"><b data-nt>${esc(name(q.entity))}</b>${close}</div><div class="qcam"></div><div class="qrow">${more(q.entity)}</div>`;
     }
     if (q.kind === "car") {
       const f = this._fv.furniture[q.furn];
@@ -5281,7 +5717,7 @@ class GlowFloorplanCard extends HTMLElement {
       const s2 = (id) => id && h.states[id];
       const num = (id) => s2(id) && !isNaN(parseFloat(s2(id).state)) ? parseFloat(s2(id).state) : null;
       const title = f.name || (s2(f.entity) && s2(f.entity).attributes.friendly_name) || (FURNITURE[f.type] || {}).name || "Bil";
-      let html = `<div class="qh"><b>${esc(title)}</b>${f.entity ? `<span class="qst">${this.carHomeText(f)}</span>` : ""}${close}</div>`;
+      let html = `<div class="qh"><b data-nt>${esc(title)}</b>${f.entity ? `<span class="qst" data-nt>${this.carHomeText(f)}</span>` : ""}${close}</div>`;
       const bat = num(ce.battery);
       const rng = num(ce.range);
       if (bat !== null || rng !== null) {
@@ -5290,11 +5726,11 @@ class GlowFloorplanCard extends HTMLElement {
       }
       if (ce.charging && s2(ce.charging)) {
         const ch = carCharging(s2(ce.charging));
-        const txt = ch ? "Lader" : domainOf(ce.charging) === "binary_sensor" ? "Lader ikke" : stateTxt(ce.charging);
-        html += `<div class="qhint">${ch ? "⚡ " : ""}${esc(txt)}</div>`;
+        const txt = ch ? tx("Lader") : domainOf(ce.charging) === "binary_sensor" ? tx("Lader ikke") : stateTxt(ce.charging);
+        html += `<div class="qhint" data-nt>${ch ? "⚡ " : ""}${esc(txt)}</div>`;
       }
       const cabin = ce.cabin ? num(ce.cabin) : ce.climate && s2(ce.climate) ? s2(ce.climate).attributes.current_temperature : null;
-      if (cabin !== null && cabin !== undefined) html += `<div class="qhint">Kabine ${fmtTemp(cabin)}°</div>`;
+      if (cabin !== null && cabin !== undefined) html += `<div class="qhint">${tx("Kabine {t}°", { t: fmtTemp(cabin) })}</div>`;
       if (ce.climate && s2(ce.climate) && this._allowed(ce.climate)) {
         const on = s2(ce.climate).state !== "off";
         html += `<div class="qsub">Klima</div>${this._thermoHtml(ce.climate, false).replace(/<div class="qrow"><button data-q="hvac"[\s\S]*$/, "")}
@@ -5306,13 +5742,13 @@ class GlowFloorplanCard extends HTMLElement {
         html += `<div class="qrow"><button class="${on ? "on" : ""}" data-q="defrost" data-e="${esc(ce.defrost)}">${ic("mdi:car-defrost-front")} ${on ? "Afisning kører" : "Afis ruder"}</button></div>`;
       }
       const extra = ce.controls.filter((id) => s2(id) && this._allowed(id));
-      if (extra.length) html += `<div class="qchips">${extra.map((id) => `<button class="qchip ${isOn(s2(id)) ? "on" : ""}" data-q="sub" data-e="${esc(id)}">${ic(s2(id).attributes.icon || DEFAULT_ICONS[domainOf(id)] || "mdi:car")}<span>${esc(name(id))}</span></button>`).join("")}</div>`;
+      if (extra.length) html += `<div class="qchips">${extra.map((id) => `<button class="qchip ${isOn(s2(id)) ? "on" : ""}" data-q="sub" data-e="${esc(id)}">${ic(s2(id).attributes.icon || DEFAULT_ICONS[domainOf(id)] || "mdi:car")}<span data-nt>${esc(name(id))}</span></button>`).join("")}</div>`;
       return html + `<div class="qrow">${more(f.entity || ce.battery)}</div>`;
     }
     if (q.kind === "vacsel") {
       const vs = this._vacSel;
       const names = [...vs.rooms].map((i) => (this._fv.rooms[i] || {}).name).filter(Boolean);
-      return `<div class="qh"><b>Støvsug ${names.length ? esc(names.join(", ")) : "– vælg rum"}</b>${close}</div>
+      return `<div class="qh"><b data-nt>${tx("Støvsug")} ${names.length ? esc(names.join(", ")) : tx("– vælg rum")}</b>${close}</div>
         <div class="qhint">Tryk på rummene på kortet for at vælge flere.</div>
         <div class="qrow">${["vacuum", "mop", "both"].map((m) => `<button data-q="clean" data-v="${m}" ${names.length ? "" : "disabled"}>${{ vacuum: "Støvsug", mop: "Mop", both: "Begge" }[m]}</button>`).join("")}</div>`;
     }
@@ -5321,16 +5757,16 @@ class GlowFloorplanCard extends HTMLElement {
       if (!room) return close;
       const lights = roomLights(this._fv, room);
       const on = lights.filter((id) => isOn(h.states[id]));
-      let html = `<div class="qh"><b>${esc(room.name)}</b>${close}</div>`;
+      let html = `<div class="qh"><b data-nt>${esc(room.name)}</b>${close}</div>`;
       if (lights.length && this._allowed("light.x")) {
         const bri = on.length ? Math.round(on.reduce((a2, id) => a2 + (h.states[id].attributes.brightness || 255), 0) / on.length / 2.55) : 0;
-        html += `<div class="qrow"><button class="qbig ${on.length ? "on" : ""}" data-q="toggle-all">${ic("mdi:lightbulb-group")} ${on.length ? `${on.length} af ${lights.length} tændt` : "Lys slukket"}</button></div>
+        html += `<div class="qrow"><button class="qbig ${on.length ? "on" : ""}" data-q="toggle-all">${ic("mdi:lightbulb-group")} ${on.length ? tx("{n} af {m} tændt", { n: on.length, m: lights.length }) : tx("Lys slukket")}</button></div>
           <label class="qs">${ic("mdi:brightness-6")}<input type="range" min="1" max="100" value="${bri || 1}" data-q="bri" data-e="${esc(lights.join(","))}"></label>`;
       }
       // Everything else placed in the room: a tap on a chip opens its own controls.
       const inRoom = this._fv.devices.filter((d) => d.type !== "label" && d.entity && !lights.includes(d.entity) && pointInPolygon(d.x, d.y, room.points) && this._allowed(d.entity));
       if (inRoom.length) {
-        html += `<div class="qchips">${inRoom.map((d) => `<button class="qchip ${isOn(h.states[d.entity]) ? "on" : ""}" data-q="sub" data-e="${esc(d.entity)}">${ic(d.icon || (h.states[d.entity] && h.states[d.entity].attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline")}<span>${esc(name(d.entity))}</span></button>`).join("")}</div>`;
+        html += `<div class="qchips">${inRoom.map((d) => `<button class="qchip ${isOn(h.states[d.entity]) ? "on" : ""}" data-q="sub" data-e="${esc(d.entity)}">${ic(d.icon || (h.states[d.entity] && h.states[d.entity].attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline")}<span data-nt>${esc(name(d.entity))}</span></button>`).join("")}</div>`;
       }
       // Floor heating and the radiators in the room: − set point +.
       const thermos = [room.heating, ...this._fv.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)]
@@ -5350,7 +5786,7 @@ class GlowFloorplanCard extends HTMLElement {
     const st = h.states[id];
     const dom = domainOf(id);
     const a = (st && st.attributes) || {};
-    let html = `<div class="qh"><b>${esc(name(id))}</b><span class="qst">${esc(stateTxt(id))}</span>${close}</div>`;
+    let html = `<div class="qh"><b data-nt>${esc(name(id))}</b><span class="qst" data-nt>${esc(stateTxt(id))}</span>${close}</div>`;
     if (dom === "light") {
       const modes = a.supported_color_modes || [];
       html += `<div class="qrow"><button class="qbig ${isOn(st) ? "on" : ""}" data-q="toggle">${ic("mdi:lightbulb")} ${isOn(st) ? "Sluk" : "Tænd"}</button></div>`;
@@ -5485,8 +5921,8 @@ class GlowFloorplanCard extends HTMLElement {
     const MODES = { off: "Fra", heat: "Varme", cool: "Køl", heat_cool: "Auto", auto: "Auto", dry: "Affugt", fan_only: "Blæser" };
     const modes = (a.hvac_modes || []).filter((m2) => MODES[m2]);
     const modeRow = !titled && modes.length > 1 ? `<div class="qrow">${modes.map((m2) => `<button data-q="hvac" data-v="${m2}" data-e="${esc(id)}" class="${st.state === m2 ? "on" : ""}">${MODES[m2]}</button>`).join("")}</div>` : "";
-    return (titled ? `<div class="qsub">${esc(name)}${heat ? ` <span class="qheat">· varmer</span>` : cool ? ` <span class="qcool">· køler</span>` : ""}</div>` : "")
-      + `<div class="qrow qtemp"><button data-q="temp" data-v="-0.5" data-e="${esc(id)}">−</button><b>${fmtTemp(p)}°<small>${a.current_temperature !== undefined ? `nu ${fmtTemp(a.current_temperature)}°` : ""}${!titled && heat ? " · varmer" : ""}${!titled && cool ? " · køler" : ""}</small></b><button data-q="temp" data-v="0.5" data-e="${esc(id)}">+</button></div>` + modeRow;
+    return (titled ? `<div class="qsub"><span data-nt>${esc(name)}</span>${heat ? ` <span class="qheat">· ${tx("varmer")}</span>` : cool ? ` <span class="qcool">· ${tx("køler")}</span>` : ""}</div>` : "")
+      + `<div class="qrow qtemp"><button data-q="temp" data-v="-0.5" data-e="${esc(id)}">−</button><b data-nt>${fmtTemp(p)}°<small>${a.current_temperature !== undefined ? tx("nu {t}°", { t: fmtTemp(a.current_temperature) }) : ""}${!titled && heat ? ` · ${tx("varmer")}` : ""}${!titled && cool ? ` · ${tx("køler")}` : ""}</small></b><button data-q="temp" data-v="0.5" data-e="${esc(id)}">+</button></div>` + modeRow;
   }
 
   /** Several quick taps add up; the new set point is sent once the tapping stops. */
@@ -5507,7 +5943,7 @@ class GlowFloorplanCard extends HTMLElement {
   carHomeText(f) {
     const s2 = this._hass.states[f.entity];
     if (!s2) return "";
-    return carHome(s2) ? "Hjemme" : esc((this._hass.formatEntityState && this._hass.formatEntityState(s2)) || "Væk");
+    return carHome(s2) ? tx("Hjemme") : esc((this._hass.formatEntityState && this._hass.formatEntityState(s2)) || tx("Væk"));
   }
 
   _toggleAll(ids) {
@@ -5552,7 +5988,7 @@ class GlowFloorplanCard extends HTMLElement {
   }
 
   _locked() {
-    this._toast("mdi:lock", "Låst i gæstetilstand");
+    this._toast("mdi:lock", tx("Låst i gæstetilstand"));
   }
 
   _toast(icon, text) {
@@ -5663,7 +6099,7 @@ class GlowFloorplanCard extends HTMLElement {
     if (w) {
       const [icon, txt] = WEATHER[w.state] || ["mdi:weather-cloudy", w.state];
       const t = w.attributes.temperature;
-      line = `<br><ha-icon icon="${icon}"></ha-icon> ${t !== undefined ? `${Math.round(t)}° · ` : ""}${esc(txt)}`;
+      line = `<br><ha-icon icon="${icon}"></ha-icon> ${t !== undefined ? `${Math.round(t)}° · ` : ""}${esc(tx(txt))}`;
     }
     const html = `${esc(date)}${line}`;
     if (d.innerHTML !== html) d.innerHTML = html;
@@ -5691,23 +6127,23 @@ class GlowFloorplanCard extends HTMLElement {
       for (const d of f.doors) if (d.sensor && isOn(st(d.sensor))) doors.push(d.sensor);
     }
     if (lights.size)
-      out.push({ color: "#ffc857", text: `${lights.size} lys tændt`, btn: this._allowed("light.x") ? "Sluk" : "", act: "lightsoff", ids: [...lights] });
+      out.push({ color: "#ffc857", text: tx("{n} lys tændt", { n: lights.size }), btn: this._allowed("light.x") ? tx("Sluk") : "", act: "lightsoff", ids: [...lights] });
     const open = [...new Set(doors)];
-    if (open.length > 2) out.push({ color: "#ff453a", text: `${open.length} døre og vinduer er åbne` });
-    else open.forEach((id) => out.push({ color: "#ff453a", text: `${name(id)} er åben` }));
+    if (open.length > 2) out.push({ color: "#ff453a", text: tx("{n} døre og vinduer er åbne", { n: open.length }) });
+    else open.forEach((id) => out.push({ color: "#ff453a", text: tx("{name} er åben", { name: name(id) }) }));
     for (const d of robots) {
       const tr = typeof d.track === "string" ? d.track : findTracker(h, d.entity);
       const room = tr && st(tr) && !["unknown", "unavailable"].includes(st(tr).state) ? st(tr).state : "";
-      out.push({ color: "#34c759", text: `${name(d.entity)} ${st(d.entity).state === "returning" ? "kører hjem" : "kører"}${room ? ` · ${room}` : ""}` });
+      out.push({ color: "#34c759", text: tx(st(d.entity).state === "returning" ? "{name} kører hjem" : "{name} kører", { name: name(d.entity) }) + (room ? ` · ${room}` : "") });
     }
-    media.forEach((id) => out.push({ color: "#5ac8fa", text: `${name(id)} spiller` }));
+    media.forEach((id) => out.push({ color: "#5ac8fa", text: tx("{name} spiller", { name: name(id) }) }));
     for (const id of listOf(c.kiosk_status)) {
       const s2 = st(id);
       if (!s2) continue;
       const val = h.formatEntityState ? h.formatEntityState(s2) : `${s2.state}${s2.attributes.unit_of_measurement ? ` ${s2.attributes.unit_of_measurement}` : ""}`;
       out.push({ color: "#8a93a8", text: `${name(id)} · ${val}` });
     }
-    if (!out.length) out.push({ color: "#8a93a8", text: "Alt er roligt" });
+    if (!out.length) out.push({ color: "#8a93a8", text: tx("Alt er roligt") });
     return out;
   }
 
@@ -5722,18 +6158,18 @@ class GlowFloorplanCard extends HTMLElement {
     if (scenes.length) {
       html += `<div class="ksec">Scener</div><div class="kscenes">${scenes.map((id) => {
         const icon = h.states[id].attributes.icon || (domainOf(id) === "script" ? "mdi:script-text-play" : "mdi:palette");
-        return `<button class="kscene" data-k="scene" data-e="${esc(id)}" ${this._allowed(id) ? "" : "disabled"}><ha-icon icon="${esc(icon)}"></ha-icon>${esc(name(id))}</button>`;
+        return `<button class="kscene" data-k="scene" data-e="${esc(id)}" ${this._allowed(id) ? "" : "disabled"}><ha-icon icon="${esc(icon)}"></ha-icon><span data-nt>${esc(name(id))}</span></button>`;
       }).join("")}</div>`;
     }
     const status = this._kioskStatus();
-    html += `<div class="ksec">Lige nu</div>${status.map((x, i) => `<div class="kchip"><i style="background:${x.color};box-shadow:0 0 8px ${x.color}"></i><span>${esc(x.text)}</span>${x.btn ? `<button data-k="status" data-i="${i}">${esc(x.btn)}</button>` : ""}</div>`).join("")}`;
+    html += `<div class="ksec">Lige nu</div>${status.map((x, i) => `<div class="kchip"><i style="background:${x.color};box-shadow:0 0 8px ${x.color}"></i><span data-nt>${esc(x.text)}</span>${x.btn ? `<button data-k="status" data-i="${i}">${esc(x.btn)}</button>` : ""}</div>`).join("")}`;
     html += `<div class="kgrow"></div>`;
     const aid = c.kiosk_alarm === false ? null : c.kiosk_alarm || Object.keys(h.states).find((k) => k.startsWith("alarm_control_panel."));
     const a = aid && h.states[aid];
     if (a) {
       const disarmed = a.state === "disarmed";
       const btn = this._guest() ? "" : `<button data-k="alarm">${disarmed ? "Tilkobl" : "Frakobl"}</button>`;
-      html += `<div class="kalarm ${a.state === "triggered" ? "trig" : ""}"><div><b>${esc(name(aid))}</b><small>${esc(ALARM_STATES[a.state] || a.state)}</small></div>${btn}</div>`;
+      html += `<div class="kalarm ${a.state === "triggered" ? "trig" : ""}"><div><b data-nt>${esc(name(aid))}</b><small>${esc(tx(ALARM_STATES[a.state] || a.state))}</small></div>${btn}</div>`;
     }
     // Alerts fill the screen until they are tapped away (or go off again).
     const alerts = listOf(c.kiosk_alerts).filter((id) => h.states[id]);
@@ -5744,6 +6180,7 @@ class GlowFloorplanCard extends HTMLElement {
     this._kSideSig = sig;
     this._kStatus = status;
     side.innerHTML = html;
+    localize(side);
     side.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => this._kioskAction(b, aid)));
     const k = this.shadowRoot.querySelector(".kiosk");
     const old = k.querySelector(".kalert");
@@ -5751,7 +6188,7 @@ class GlowFloorplanCard extends HTMLElement {
     if (alert) {
       const el = document.createElement("div");
       el.className = "kalert";
-      el.innerHTML = `<ha-icon icon="${esc(h.states[alert].attributes.icon || "mdi:alert")}"></ha-icon><b>${esc(name(alert))}</b><span>Tryk for at lukke</span>`;
+      el.innerHTML = `<ha-icon icon="${esc(h.states[alert].attributes.icon || "mdi:alert")}"></ha-icon><b data-nt>${esc(name(alert))}</b><span>${tx("Tryk for at lukke")}</span>`;
       el.addEventListener("click", () => {
         this._kDismissed.add(alert);
         this._kSideSig = "";
@@ -5815,12 +6252,12 @@ class GlowFloorplanCard extends HTMLElement {
     const k = this.shadowRoot.querySelector(".kiosk");
     if (!k || k.querySelector(".kpin")) return;
     const on = this._guest();
-    const title = purpose === "leave" ? "Forlad kioskvisning" : on ? "Slå gæstetilstand fra" : "Slå gæstetilstand til";
+    const title = tx(purpose === "leave" ? "Forlad kioskvisning" : on ? "Slå gæstetilstand fra" : "Slå gæstetilstand til");
     const el = document.createElement("div");
     el.className = "kpin";
     el.innerHTML = `<div class="kpad"><b>${title}</b><div class="dots"></div><div class="err"></div>
       <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n="${n}">${n}</button>`).join("")}<button data-n="back">⌫</button><button data-n="0">0</button><button data-n="ok">✓</button></div>
-      <button class="kcancel">Annullér</button></div>`;
+      <button class="kcancel">${tx("Annullér")}</button></div>`;
     k.appendChild(el);
     let code = "";
     const dots = el.querySelector(".dots");
@@ -5832,14 +6269,14 @@ class GlowFloorplanCard extends HTMLElement {
     const check = () => {
       const now = Date.now();
       if (this._pinLock && now < this._pinLock) {
-        err.textContent = `Vent ${Math.ceil((this._pinLock - now) / 1000)} sekunder`;
+        err.textContent = tx("Vent {n} sekunder", { n: Math.ceil((this._pinLock - now) / 1000) });
         return;
       }
       if (pinHash(code) !== this._config.guest_pin_hash) {
         this._pinFails = (this._pinFails || 0) + 1;
         code = "";
         draw();
-        err.textContent = "Forkert kode";
+        err.textContent = tx("Forkert kode");
         err.classList.remove("shake");
         void err.offsetWidth;
         err.classList.add("shake");
@@ -5854,7 +6291,7 @@ class GlowFloorplanCard extends HTMLElement {
       if (purpose === "leave") return this._leaveKiosk();
       const g = this._config.guest_entity;
       this._hass.callService("homeassistant", on ? "turn_off" : "turn_on", { entity_id: g });
-      this._toast(on ? "mdi:account-lock-open-outline" : "mdi:account-lock", on ? "Gæstetilstand er slået fra" : "Gæstetilstand er slået til");
+      this._toast(on ? "mdi:account-lock-open-outline" : "mdi:account-lock", tx(on ? "Gæstetilstand er slået fra" : "Gæstetilstand er slået til"));
     };
     el.querySelectorAll("[data-n]").forEach((b) => b.addEventListener("click", () => {
       const n = b.dataset.n;
@@ -5967,7 +6404,7 @@ function furnitureOptions(search) {
       return opts.length ? `<optgroup label="${esc(label)}">${opts.map((k) => `<option value="${k}">${esc(FURNITURE[k].name)}</option>`).join("")}</optgroup>` : "";
     })
     .join("");
-  return `<option value="">${q ? (n ? `${n} fundet …` : "Intet fundet") : "+ Møbel eller lampe …"}</option>${html}`;
+  return `<option value="">${q ? (n ? tx("{n} fundet …", { n }) : tx("Intet fundet")) : tx("+ Møbel eller lampe …")}</option>${html}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -6239,16 +6676,16 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (c.rooms.length && !built) return "";
     const src = this._vacSources();
     if (!src.length) {
-      return built ? "" : `<div class="hint">Tom etage. Har du <b>Glow Vacuum Map</b>, kan etagen bygges ud fra støvsugerens kort med rigtige størrelser.</div>`;
+      return built ? "" : `<div class="hint">${tx("Tom etage. Har du <b>Glow Vacuum Map</b>, kan etagen bygges ud fra støvsugerens kort med rigtige størrelser.")}</div>`;
     }
     const last = this._vacLast || {};
     return `<div class="panel">
       <h3>${built ? "Byg igen fra støvsugerkort" : "Byg etagen fra støvsugerkort"}</h3>
-      ${src.length > 1 ? `<label>Kort</label><select data-vac="src">${src.map((x) => `<option value="${esc(x.id)}" ${last.src === x.id ? "selected" : ""}>${esc(x.name)} (${x.n} rum)</option>`).join("")}</select>` : `<label>Kort</label><span class="hint">${esc(src[0].name)} – ${src[0].n} rum</span><input type="hidden" data-vac="src" value="${esc(src[0].id)}">`}
+      ${src.length > 1 ? `<label>Kort</label><select data-vac="src" data-nt>${src.map((x) => `<option value="${esc(x.id)}" ${last.src === x.id ? "selected" : ""}>${esc(x.name)} (${tx("{n} rum", { n: x.n })})</option>`).join("")}</select>` : `<label>Kort</label><span class="hint" data-nt>${esc(src[0].name)} – ${tx("{n} rum", { n: src[0].n })}</span><input type="hidden" data-vac="src" value="${esc(src[0].id)}">`}
       <label>Drejning</label><select data-vac="rot">${[0, 90, 180, 270].map((r) => `<option value="${r}" ${(last.rot || 0) === r ? "selected" : ""}>${r}°</option>`).join("")}</select>
       <label>Spejlvend</label><input data-vac="mirror" type="checkbox" ${last.mirror ? "checked" : ""}>
       <div class="row"><button data-vac="build">${built ? "Byg igen" : "Byg etage"}</button></div>
-      <div class="hint" style="grid-column:1/-1">Rummene bygges i rigtig størrelse ud fra støvsugerens rum-rammer. Hvor rammerne overlapper, får det mindste rum pladsen. Ret bagefter væggene til under <b>Rum</b>. ${built ? "Så længe etagen kun har de byggede rum, kan du bygge igen med en anden drejning." : ""}</div>
+      <div class="hint" style="grid-column:1/-1" data-nt>${tx("Rummene bygges i rigtig størrelse ud fra støvsugerens rum-rammer. Hvor rammerne overlapper, får det mindste rum pladsen. Ret bagefter væggene til under <b>Rum</b>.")} ${built ? tx("Så længe etagen kun har de byggede rum, kan du bygge igen med en anden drejning.") : ""}</div>
     </div>`;
   }
 
@@ -6285,18 +6722,20 @@ class GlowFloorplanCardEditor extends HTMLElement {
 
   _render() {
     if (!this._config) return;
+    setLang(this._config, this._hass);
     if (this._config.layout_from) {
       const src = typeof this._config.layout_from === "string" ? this._config.layout_from : this._config.layout_from.dashboard;
       this.shadowRoot.innerHTML = `<style>${EDITOR_STYLES}</style><div class="ed"><div class="hint">
         Dette kort henter sin plantegning fra <b>${esc(src)}</b>. Rediger plantegningen dér – ændringer vises automatisk her.
         Brug kodeeditoren for at fjerne <code>layout_from</code>.</div></div>`;
+      if (LANG !== "da") this.shadowRoot.querySelector(".hint").innerHTML = tx("Dette kort henter sin plantegning fra <b>{src}</b>. Rediger plantegningen dér – ændringer vises automatisk her. Brug kodeeditoren for at fjerne <code>layout_from</code>.", { src: esc(src) });
       return;
     }
     const [W, H] = this._config.size;
     const m = this._mode;
     const add = {
       devices: `<button data-act="add-dev">+ Enhed</button><button data-act="add-label">+ Måling</button>`,
-      rooms: `${this._areaTotal() ? `<button data-act="area-all" title="Sætter alle enheder fra Home Assistants områder ind i de rum, der hedder det samme (eller er koblet til området)">+ Enheder fra områder (${this._areaTotal()})</button>` : ""}<button data-act="add-room">+ Rum</button>`,
+      rooms: `${this._areaTotal() ? `<button data-act="area-all" title="Sætter alle enheder fra Home Assistants områder ind i de rum, der hedder det samme (eller er koblet til området)">${tx("+ Enheder fra områder ({n})", { n: this._areaTotal() })}</button>` : ""}<button data-act="add-room">+ Rum</button>`,
       openings: `<button data-act="add-op">+ Åbning</button>`,
       doors: `<button data-act="add-door">+ Dør</button><button data-act="add-window">+ Vindue</button>`,
       furniture: `<input class="furnsearch" type="search" placeholder="Søg møbel eller lampe …" style="width:170px;font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color,#ccc);background:var(--card-background-color,#fff);color:var(--primary-text-color)"><select class="addfurn">${furnitureOptions("")}</select>`,
@@ -6315,12 +6754,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
         </div>
         <div class="bar">
           <span class="hint">Etage</span>
-          <select class="floorsel">${this._full.floors.map((f, i) => `<option value="${i}" ${i === this._floorIdx ? "selected" : ""}>${i === floorIndexOf(this._config, this._config.default_floor) && this._full.floors.length > 1 ? "★ " : ""}${esc(f.name)}</option>`).join("")}</select>
+          <select class="floorsel" data-nt>${this._full.floors.map((f, i) => `<option value="${i}" ${i === this._floorIdx ? "selected" : ""}>${i === floorIndexOf(this._config, this._config.default_floor) && this._full.floors.length > 1 ? "★ " : ""}${esc(f.name)}</option>`).join("")}</select>
           <input class="floorname" value="${esc(this._full.floors[this._floorIdx].name)}" title="Navn på etagen" style="width:110px;font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid var(--divider-color,#ccc);background:var(--card-background-color,#fff);color:var(--primary-text-color)">
           ${this._full.floors.length > 1 ? `<button data-act="floor-left" title="Flyt etagen til venstre">◀</button><button data-act="floor-right" title="Flyt etagen til højre">▶</button>` : ""}
           ${this._full.floors.length > 1 ? `<button data-act="default-floor" class="${floorIndexOf(this._config, this._config.default_floor) === this._floorIdx ? "on" : ""}" title="Etagen der vises, når plantegningen åbnes">★ Standard</button>` : ""}
           <button data-act="add-floor">+ Etage</button>
-          ${this._full.floors.length > 1 ? `<button data-act="del-floor" class="danger">${this._confirmDel ? "Bekræft: slet etage" : "Slet etage"}</button>` : ""}
+          ${this._full.floors.length > 1 ? `<button data-act="del-floor" class="danger">${tx(this._confirmDel ? "Bekræft: slet etage" : "Slet etage")}</button>` : ""}
         </div>
         <div class="hint">${HINTS[m]}</div>
         ${this._vacPanel()}
@@ -6328,6 +6767,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
         <div class="panelwrap">${this._panel()}</div>
         <details><summary class="hint">Kortindstillinger</summary>
           <div class="panel" style="margin-top:8px">
+            <label>Sprog</label><select data-g="language">${[["", "Automatisk (Home Assistants sprog)"], ["da", "Dansk"], ["en", "English"]].map(([v2, t2]) => `<option value="${v2}" ${(this._config.language || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select>
             <label>Titel</label><input data-g="title" value="${esc(this._config.title || "")}">
             <label>Størrelse</label><div class="grid2"><input data-g="w" type="number" value="${W}"><input data-g="h" type="number" value="${H}"></div>
             <label>Tema</label><select data-g="theme">
@@ -6385,6 +6825,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (fsearch && addf) {
       fsearch.addEventListener("input", () => {
         addf.innerHTML = furnitureOptions(fsearch.value);
+        localize(addf);
         // Several matches: open the list so one can be picked right away.
         if (addf.options.length > 1 && fsearch.value.trim()) addf.size = Math.min(8, addf.options.length);
         else addf.removeAttribute("size");
@@ -6397,6 +6838,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       });
     }
     root.querySelectorAll("[data-g]").forEach((inp) => inp.addEventListener("change", () => this._globalField(inp.dataset.g, inp)));
+    localize(root);
     this._wirePanel();
     this._renderStage();
   }
@@ -6404,7 +6846,9 @@ class GlowFloorplanCardEditor extends HTMLElement {
   _renderPanel() {
     const wrap = this.shadowRoot.querySelector(".panelwrap");
     if (!wrap) return;
+    setLang(this._config, this._hass);
     wrap.innerHTML = this._panel();
+    localize(wrap);
     this._wirePanel();
   }
 
@@ -7205,18 +7649,18 @@ class GlowFloorplanCardEditor extends HTMLElement {
     const cur = roomArea(h, room);
     const auto = !room.area && cur ? ` (${esc(h.areas[cur].name)})` : "";
     let html = `<label>Område</label><select data-r="area">
-      <option value="" ${!room.area ? "selected" : ""}>Samme navn${auto}</option>
+      <option value="" ${!room.area ? "selected" : ""} data-nt>${tx("Samme navn")}${auto}</option>
       <option value="none" ${room.area === "none" ? "selected" : ""}>Intet</option>
-      ${areas.map((a) => `<option value="${esc(a.area_id)}" ${room.area === a.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+      ${areas.map((a) => `<option value="${esc(a.area_id)}" ${room.area === a.area_id ? "selected" : ""} data-nt>${esc(a.name)}</option>`).join("")}
     </select>`;
     if (!cur) return html + `<span></span><span class="hint">Vælg rummets område i Home Assistant for at få dets enheder foreslået.</span>`;
     const sug = areaSuggestions(h, this._full, cur);
-    if (!sug.length) return html + `<span></span><span class="hint">Alle enheder i ${esc(h.areas[cur].name)} er på plantegningen.</span>`;
+    if (!sug.length) return html + `<span></span><span class="hint">${tx("Alle enheder i {area} er på plantegningen.", { area: esc(h.areas[cur].name) })}</span>`;
     html += `<div style="grid-column:1/-1;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;padding:6px 8px;border-radius:8px;background:var(--card-background-color,#fff)">
-      <div style="display:flex;align-items:center;gap:6px"><b style="flex:1;font-size:13px">I ${esc(h.areas[cur].name)}, ikke på plantegningen (${sug.length})</b><button data-area="all">Tilføj alle</button></div>
+      <div style="display:flex;align-items:center;gap:6px"><b style="flex:1;font-size:13px" data-nt>${tx("I {area}, ikke på plantegningen ({n})", { area: esc(h.areas[cur].name), n: sug.length })}</b><button data-area="all">Tilføj alle</button></div>
       ${sug.map((x) => `<div style="display:flex;align-items:center;gap:6px;font-size:13px">
         <ha-icon icon="${esc((h.states[x.id] && h.states[x.id].attributes.icon) || DEFAULT_ICONS[domainOf(x.id)] || "mdi:circle-medium")}" style="--mdc-icon-size:18px;opacity:.7"></ha-icon>
-        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.id)}">${esc(x.name)}</span>
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.id)}" data-nt>${esc(x.name)}</span>
         <button data-area="one" data-e="${esc(x.id)}" title="${x.motion ? "Brug som rummets bevægelsessensor" : "Sæt på plantegningen i rummet"}">${x.motion ? "Bevægelse" : "+"}</button></div>`).join("")}
     </div>`;
     return html;
@@ -7326,12 +7770,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
       const v = inp.value.trim();
       if (!/^\d{4,8}$/.test(v)) {
         inp.value = "";
-        inp.placeholder = "Koden skal være 4–8 cifre";
+        inp.placeholder = tx("Koden skal være 4–8 cifre");
         return;
       }
       c.guest_pin_hash = pinHash(v);
       inp.value = "";
-      inp.placeholder = "PIN er gemt";
+      inp.placeholder = tx("PIN er gemt");
     }
     if (key === "guest_allow") {
       const set = new Set(Array.isArray(c.guest_allow) ? c.guest_allow : GUEST_DEFAULT);
@@ -7340,6 +7784,11 @@ class GlowFloorplanCardEditor extends HTMLElement {
       l.join() === GUEST_DEFAULT.join() ? delete c.guest_allow : (c.guest_allow = l);
     }
     if (key === "title") inp.value ? (c.title = inp.value) : delete c.title;
+    if (key === "language") {
+      inp.value ? (c.language = inp.value) : delete c.language;
+      this._emit();
+      return this._render();
+    }
     if (key === "w") c.size = [Number(inp.value) || 850, c.size[1]];
     if (key === "h") c.size = [c.size[0], Number(inp.value) || 1250];
     if (key === "theme") inp.value === "auto" ? delete c.theme : (c.theme = inp.value);

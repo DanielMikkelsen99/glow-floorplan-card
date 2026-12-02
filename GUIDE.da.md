@@ -195,6 +195,10 @@ En højttaler, der spiller og kan grupperes (f.eks. Sonos), får en lille node. 
 
 Et rum hører til området i Home Assistant med samme navn (eller det, du vælger under *Område*). Når du vælger rummet i editoren, ser du områdets enheder, der ikke er på plantegningen endnu: **+** sætter én ind i rummet, **Bevægelse** gør en bevægelsessensor til rummets, og **Tilføj alle** tager dem alle. Under fanen *Rum* fylder **+ Enheder fra områder** alle rum på én gang.
 
+### Sprog
+
+Kortet og editoren findes på dansk og engelsk. Som standard følger de brugerens sprog i Home Assistant (dansk → dansk, alt andet → engelsk). Under *Kortindstillinger → Sprog* kan du låse det til dansk eller engelsk.
+
 ### Kioskvisning og gæstetilstand
 
 Til en tablet på væggen. Under *Kioskvisning og gæstetilstand* i editoren:

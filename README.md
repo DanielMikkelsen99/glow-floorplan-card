@@ -418,6 +418,10 @@ A speaker that is playing and can be grouped (Sonos and other players with group
 
 A room belongs to the area with the same name (or the one chosen under *Område*). The room panel in the editor lists the area's devices that are not on the plan yet: **+** puts one in the room, **Bevægelse** makes a motion sensor the room's motion, **Tilføj alle** takes them all. In the *Rum* tab, **+ Enheder fra områder** fills every room in one go. Hidden and configuration entities, batteries and the like are left out.
 
+### Language
+
+The card and its editor speak Danish and English. By default they follow the user's language in Home Assistant (Danish → Danish, anything else → English); `language: da` or `language: en` (*Kortindstillinger → Sprog*) fixes it. Names from Home Assistant (rooms, devices, areas) are shown as they are.
+
 ### Kiosk view and guest mode
 
 For a wall tablet. `kiosk: true` turns the card into a full-screen kiosk when the dashboard address ends with `?kiosk` (other devices see the normal card); `kiosk: always` does it everywhere (for a dashboard of its own). Home Assistant's sidebar and header are hidden. Beside the plan: clock, date and weather, floor buttons, **scenes** (`kiosk_scenes`), **"Lige nu"** (lights on with a switch-off button, open doors and windows, robots running, music playing, and `kiosk_status` entities) and the alarm (`kiosk_alarm`, the first one by default). `kiosk_alerts` (e.g. water leak, smoke) fill the screen until tapped away. After `kiosk_idle` seconds (60) it returns to the overview; at night it dims (`kiosk_dim: false` to turn off). Hold the clock for 3 seconds to leave the kiosk.
