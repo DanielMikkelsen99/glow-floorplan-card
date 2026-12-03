@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.22.0";
+const VERSION = "1.22.1";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -2702,20 +2702,16 @@ class Renderer {
         out.tvlight.push(`<g transform="${t}" pointer-events="none"><ellipse class="heatpulse" cx="${w / 2}" cy="${h + R2 * 0.35}" rx="${R2}" ry="${R2 * 0.55}" fill="#ff6a2b" fill-opacity="0.32" filter="url(#cs-${u})"/></g>`);
       }
       const fspec = FURNITURE[f.type] || {};
-      const L = this.pieceLight(f);
-      if (L && !isLampPiece(f) && L.on && !fspec.flat) out.glow.push(this.ledGlow(f, w, h, L));
-      if (!this.edit && f.light && (isLampPiece(f) || !fspec.flat) && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
-      if (!this.edit && fspec.climate && f.entity && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
       if (fspec.xmas) {
         const on = !!(f.light && isOn(this.st(f.light)));
-        if (on) {
-          // Warm light on the ground in front of the string.
-          out.glow.push(`<g transform="${t}" pointer-events="none"><line x1="4" y1="${h + 16}" x2="${w - 4}" y2="${h + 16}" stroke="#ffc878" stroke-width="34" stroke-opacity="0.2" stroke-linecap="round" filter="url(#cs-${u})"/></g>`);
-        }
         if (!this.is3d) out.lamps.push(`<g transform="${t}">${this.xmas2d(f, w, h, on)}</g>`);
         if (!this.edit && f.light && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
         return;
       }
+      const L = this.pieceLight(f);
+      if (L && !isLampPiece(f) && L.on && !fspec.flat) out.glow.push(this.ledGlow(f, w, h, L));
+      if (!this.edit && f.light && (isLampPiece(f) || !fspec.flat) && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
+      if (!this.edit && fspec.climate && f.entity && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
       if (fspec.lamp) {
         // Lamps are drawn as fixtures above the glow; in 3D they are built in svg3d.
         if (!this.is3d) out.lamps.push(`<g transform="${t}">${this.lamp2d(f, w, h, q, L)}</g>`);
@@ -4321,7 +4317,9 @@ class Renderer {
 
   /** Seen from above: the wire with its bulbs (icicles hang out from the wall towards y = h). */
   xmas2d(f, w, h, on) {
-    let svg = `<line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="#2f3a2c" stroke-width="1.4"/>`;
+    // Warm light on the ground in front of the string (outside the house, so not in the room glow).
+    let svg = on ? `<line x1="4" y1="${h + 14}" x2="${w - 4}" y2="${h + 14}" stroke="#ffc878" stroke-width="30" stroke-opacity="0.22" stroke-linecap="round" filter="url(#cs-${this.uid})" pointer-events="none"/>` : "";
+    svg += `<line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="#2f3a2c" stroke-width="1.4"/>`;
     for (const b of this.xmasBulbs(f, w)) {
       const len = b.drop * 0.6;
       if (len) svg += `<line x1="${b.x}" y1="${h / 2}" x2="${b.x}" y2="${h / 2 + len}" stroke="#2f3a2c" stroke-width="0.8"/>`;
@@ -4340,7 +4338,14 @@ class Renderer {
     const sag = (lx) => zTop - Math.abs(Math.sin((lx / w) * Math.PI * Math.max(1, Math.round(w / 70)))) * 4;
     const pts = [];
     for (let k = 0; k <= 40; k++) pts.push(P((w * k) / 40, sag((w * k) / 40)));
-    let svg = `<polyline points="${pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#2f3a2c" stroke-width="1.2"/>`;
+    let svg = "";
+    if (on) {
+      // Warm light on the ground in front of the wall.
+      const g0 = v.proj(...furnitureLocalToWorld(f, w, h, 4, h + 18), 0);
+      const g1 = v.proj(...furnitureLocalToWorld(f, w, h, w - 4, h + 18), 0);
+      svg += `<line x1="${g0[0].toFixed(1)}" y1="${g0[1].toFixed(1)}" x2="${g1[0].toFixed(1)}" y2="${g1[1].toFixed(1)}" stroke="#ffc878" stroke-width="26" stroke-opacity="0.22" stroke-linecap="round" filter="url(#cs-${this.uid})" pointer-events="none"/>`;
+    }
+    svg += `<polyline points="${pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#2f3a2c" stroke-width="1.2"/>`;
     for (const b of bulbs) {
       const z0 = sag(b.x);
       if (b.drop) {
