@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.22.2";
+const VERSION = "1.22.3";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -4426,7 +4426,7 @@ class Renderer {
     const S = carShape(kind);
     const body = { top: hexMix(c, "#ffffff", 0.16), side: c, side2: hexMix(c, "#000000", 0.26), edge: hexMix(c, "#000000", 0.4) };
     const lower = { top: c, side: hexMix(c, "#000000", 0.1), side2: hexMix(c, "#000000", 0.36), edge: "none" };
-    const glass = { top: "#2a3441", side: "#46546a", side2: "#1c242f", edge: "none" };
+    const glass = { top: "#3b4858", side: "#5d6d82", side2: "#2a3542", edge: "none" };
     const clad = { top: "#2a2c30", side: "#323438", side2: "#1d1f22", edge: "none" };
     const O = { noLight: true };
     const W = (lx, ly) => furnitureLocalToWorld(f, w, h, lx, ly);
@@ -4444,21 +4444,34 @@ class Renderer {
       }
       return out;
     };
-    // The sides between two rings (same corner count), facing faces only; then the top ring as a lid.
+    // The sides between two rings (same corner count), front faces only; then the top ring as a lid.
+    // Front faces are found from their winding on screen, so sloping glass (windscreen, rear window)
+    // is right from every angle, also straight from above.
+    const area2 = (q) => q.reduce((acc, p2, i) => acc + p2[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * p2[1], 0);
     const shell = (a, b, col, lid) => {
       const n = a.length;
-      let area = 0;
-      for (let i = 0; i < n; i++) area += a[i][0] * a[(i + 1) % n][1] - a[(i + 1) % n][0] * a[i][1];
-      const sgn = area > 0 ? 1 : -1;
-      let out = "";
+      let pa = 0;
+      for (let i = 0; i < n; i++) pa += a[i][0] * a[(i + 1) % n][1] - a[(i + 1) % n][0] * a[i][1];
+      const sgn = pa > 0 ? 1 : -1;
+      const quads = [];
+      let best = -Infinity;
+      let ref = 1;
       for (let i = 0; i < n; i++) {
         const k = (i + 1) % n;
+        const q = [a[i], a[k], b[k], b[i]].map(([x, y, z]) => v.proj(x, y, z));
         const x1 = (a[i][0] + b[i][0]) / 2, y1 = (a[i][1] + b[i][1]) / 2, x2 = (a[k][0] + b[k][0]) / 2, y2 = (a[k][1] + b[k][1]) / 2;
         const nx = (y2 - y1) * sgn, ny = -(x2 - x1) * sgn;
-        const facing = v.persp ? nx * (v.cx - (x1 + x2) / 2) + ny * (v.cy - (y1 + y2) / 2) : nx * v.sin + ny * v.cos;
-        if (facing <= 0) continue;
+        const L2 = Math.hypot(nx, ny) || 1;
+        // The face that points most towards the viewer is surely seen: its winding is the reference.
+        const score = (v.persp ? nx * (v.cx - (x1 + x2) / 2) + ny * (v.cy - (y1 + y2) / 2) : nx * v.sin + ny * v.cos) / L2;
+        const ar = area2(q);
+        if (score > best && Math.abs(ar) > 1e-3) { best = score; ref = Math.sign(ar); }
         const lit = v.persp ? nx + ny * 0.6 < 0 : nx * v.cos - ny * v.sin < 0;
-        const q = [a[i], a[k], b[k], b[i]].map(([x, y, z]) => v.proj(x, y, z));
+        quads.push({ q, ar, lit });
+      }
+      let out = "";
+      for (const { q, ar, lit } of quads) {
+        if (Math.sign(ar) !== ref || Math.abs(ar) < 0.5) continue;
         out += poly(q, lit ? col.side : col.side2, `stroke="${lit ? col.side : col.side2}" stroke-width="0.7"`);
       }
       if (lid) out += poly(b.map(([x, y, z]) => v.proj(x, y, z)), col.top);
@@ -4544,7 +4557,11 @@ class Renderer {
       const yb = out < 0 ? 11 : h - 11;
       const yt = out < 0 ? 19 : h - 19;
       // B pillar in the middle of the side glass, and the C pillar at the back.
-      for (const [k, wd] of [[0.5, 7], [0.06, 12]]) {
+      // Black trim along the bottom of the side windows.
+      const tr0 = P(w * S.cab[0] + 6, yb, belt + 1.5);
+      const tr1 = P(xa - 6, yb, belt + 1.5);
+      svg += `<line x1="${tr0[0].toFixed(1)}" y1="${tr0[1].toFixed(1)}" x2="${tr1[0].toFixed(1)}" y2="${tr1[1].toFixed(1)}" stroke="#15171a" stroke-width="2" stroke-linecap="round"/>`;
+      for (const [k, wd] of S.top[0] - S.cab[0] > 0.1 ? [[0.5, 7]] : [[0.5, 7], [0.06, 12]]) {
         const xb = w * (S.cab[0] + (xa / w - S.cab[0]) * k);
         const xt = w * (S.top[0] + (S.top[1] - S.top[0]) * k);
         svg += poly([P(xb, yb, belt), P(xb + wd, yb, belt), P(xt + wd * 0.8, yt, rz), P(xt, yt, rz)], hexMix(c, "#000000", 0.18));
