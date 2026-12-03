@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.22.3";
+const VERSION = "1.22.4";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -4628,7 +4628,8 @@ class Renderer {
     if (isLampPiece(f)) {
       shapes = lampHeads(f, w, h, this.ceil(), this.lampBase(f)).map((hd) => `<circle cx="${hd.lx}" cy="${hd.ly}" r="${Math.max(18, hd.r + 8)}"/>`).join("");
       if (f.type === "spot_rail" || f.type === "pendant_cluster") shapes += `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
-    } else shapes = `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
+    } else if ((FURNITURE[f.type] || {}).xmas) shapes = `<rect x="-10" y="-16" width="${w + 20}" height="${h + 32}"/>`;
+    else shapes = `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
     return `<g class="room-hit" data-lamp="${i}" fill="transparent" transform="${furnitureTransform(f, w, h)}">${shapes}</g>`;
   }
 
@@ -5095,6 +5096,13 @@ class Renderer {
           const R = Math.max(14, hd.r + 6);
           for (const z of [hd.z0, hd.z1]) this.circ(hd.x, hd.y, R, 10).forEach(([x, y]) => pts.push(v.proj(x, y, z)));
         }
+      } else if (spec.xmas) {
+        // The lights hang up at the eaves: a generous band around them there.
+        const zTop = v.wallH * 0.97;
+        [[-14, -14], [w + 14, -14], [w + 14, h + 14], [-14, h + 14]].forEach(([lx, ly]) => {
+          const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
+          pts.push(v.proj(x, y, zTop + 6), v.proj(x, y, zTop - 30));
+        });
       } else furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(v.proj(x, y, 0), v.proj(x, y, spec.z)));
       out += `<polygon class="room-hit" data-lamp="${i}" fill="transparent" points="${hull(pts).map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
     });
