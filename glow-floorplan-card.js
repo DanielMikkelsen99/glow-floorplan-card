@@ -1065,12 +1065,12 @@ const FURNITURE = {
   wall_updown: { name: "Udelampe – op/ned", w: 14, h: 12, z: 0, lamp: "wall", beam: "updown" },
   wall_lantern: { name: "Udelampe – lanterne", w: 16, h: 14, z: 0, lamp: "wall", beam: "down" },
   // Cars, front towards +x. `entity` (home/away), `charging`, `color`.
-  car_sedan: { name: "Bil – sedan", w: 400, h: 150, z: 70, car: "sedan" },
-  car_wagon: { name: "Bil – stationcar", w: 410, h: 152, z: 72, car: "wagon" },
-  car_suv: { name: "Bil – elbil-SUV", w: 390, h: 156, z: 84, car: "suv" },
-  car_crossover: { name: "Bil – kantet crossover", w: 395, h: 158, z: 82, car: "crossover" },
-  car_compact: { name: "Bil – kompakt SUV", w: 360, h: 150, z: 82, car: "compact" },
-  car_coupe_suv: { name: "Bil – coupé-SUV", w: 400, h: 158, z: 78, car: "coupe" },
+  car_sedan: { name: "Bil – sedan", w: 400, h: 150, z: 112, car: "sedan" },
+  car_wagon: { name: "Bil – stationcar", w: 410, h: 152, z: 116, car: "wagon" },
+  car_suv: { name: "Bil – elbil-SUV", w: 390, h: 156, z: 138, car: "suv" },
+  car_crossover: { name: "Bil – kantet crossover", w: 395, h: 158, z: 132, car: "crossover" },
+  car_compact: { name: "Bil – kompakt SUV", w: 360, h: 150, z: 134, car: "compact" },
+  car_coupe_suv: { name: "Bil – coupé-SUV", w: 400, h: 158, z: 128, car: "coupe" },
   table_lamp: { name: "Bordlampe", w: 26, h: 26, z: 32, lamp: "table", beam: "updown" },
   // A free LED strip: one even line of light at floor, cabinet or ceiling height (strip_at).
   led_strip: { name: "LED-strimmel", w: 150, h: 6, z: 0, lamp: "strip", beam: "wide" },
@@ -1194,12 +1194,12 @@ function carEntities(hass, f) {
  * at the belt and at the roof as fractions of the length, from the rear; clad = dark wheel-arch trim.
  */
 const CAR_SHAPES = {
-  suv: { b0: 12, belt: 54, roof: 84, cab: [0.08, 0.72], top: [0.15, 0.64], clad: true, rails: true },
-  crossover: { b0: 12, belt: 52, roof: 82, cab: [0.03, 0.74], top: [0.05, 0.62], clad: true },
-  compact: { b0: 13, belt: 54, roof: 82, cab: [0.07, 0.7], top: [0.14, 0.6], clad: true, rails: true },
-  coupe: { b0: 12, belt: 52, roof: 78, cab: [0.03, 0.73], top: [0.26, 0.6], clad: true },
-  sedan: { b0: 8, belt: 40, roof: 66, cab: [0.18, 0.72], top: [0.32, 0.6] },
-  wagon: { b0: 9, belt: 42, roof: 68, cab: [0.04, 0.71], top: [0.07, 0.63], rails: true },
+  suv: { b0: 16, belt: 84, roof: 138, R: 31, hood: 16, cab: [0.08, 0.7], top: [0.16, 0.62], clad: true, rails: true },
+  crossover: { b0: 16, belt: 80, roof: 132, R: 31, hood: 14, cab: [0.03, 0.72], top: [0.05, 0.62], clad: true },
+  compact: { b0: 17, belt: 82, roof: 134, R: 29, hood: 16, cab: [0.07, 0.68], top: [0.15, 0.6], clad: true, rails: true },
+  coupe: { b0: 16, belt: 80, roof: 128, R: 31, hood: 14, cab: [0.04, 0.72], top: [0.28, 0.6], clad: true },
+  sedan: { b0: 12, belt: 66, roof: 112, R: 28, hood: 12, cab: [0.2, 0.71], top: [0.33, 0.6], trunk: 6 },
+  wagon: { b0: 13, belt: 68, roof: 116, R: 28, hood: 12, cab: [0.04, 0.7], top: [0.07, 0.62], rails: true },
 };
 const carShape = (kind) => CAR_SHAPES[kind] || CAR_SHAPES.suv;
 
@@ -4419,59 +4419,142 @@ class Renderer {
     }
     const c = this.carColor(f);
     const S = carShape(kind);
-    const body = { top: hexMix(c, "#ffffff", 0.14), side: c, side2: hexMix(c, "#000000", 0.28), edge: hexMix(c, "#000000", 0.42) };
-    const glass = { top: "#26303d", side: "#3b4859", side2: "#1d2530", edge: "none" };
-    const tyre = { top: "#1b1c1f", side: "#25262a", side2: "#141518", edge: "none" };
-    const rim = { top: "#9aa0a8", side: "#b9bec5", side2: "#7d838b", edge: "none" };
-    const clad = { top: "#2a2c30", side: "#303236", side2: "#1f2124", edge: "none" };
+    const body = { top: hexMix(c, "#ffffff", 0.16), side: c, side2: hexMix(c, "#000000", 0.26), edge: hexMix(c, "#000000", 0.4) };
+    const lower = { top: c, side: hexMix(c, "#000000", 0.1), side2: hexMix(c, "#000000", 0.36), edge: "none" };
+    const glass = { top: "#2a3441", side: "#46546a", side2: "#1c242f", edge: "none" };
+    const clad = { top: "#2a2c30", side: "#323438", side2: "#1d1f22", edge: "none" };
     const O = { noLight: true };
-    // Rounded footprints, so the car is not a stack of boxes.
-    const rr = (x0, y0, x1, y1, r) => {
-      const pts = [];
+    const W = (lx, ly) => furnitureLocalToWorld(f, w, h, lx, ly);
+    const P = (lx, ly, z) => v.proj(...W(lx, ly), z);
+    const pts = (arr) => arr.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ");
+    const poly = (arr, fill, extra = "") => `<polygon points="${pts(arr)}" fill="${fill}" ${extra}/>`;
+    // A rounded outline in local coordinates, each corner with its own height (zf of local x).
+    const ring = (x0, y0, x1, y1, r, zf) => {
+      const out = [];
       const cs = [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]];
       for (const [cx2, cy2, a0] of cs) for (let k = 0; k <= 3; k++) {
         const an = ((a0 + k * 30) * Math.PI) / 180;
-        pts.push(furnitureLocalToWorld(f, w, h, cx2 + Math.cos(an) * r, cy2 + Math.sin(an) * r));
+        const lx = cx2 + Math.cos(an) * r;
+        out.push([...W(lx, cy2 + Math.sin(an) * r), typeof zf === "function" ? zf(lx) : zf]);
       }
-      return pts;
+      return out;
+    };
+    // The sides between two rings (same corner count), facing faces only; then the top ring as a lid.
+    const shell = (a, b, col, lid) => {
+      const n = a.length;
+      let area = 0;
+      for (let i = 0; i < n; i++) area += a[i][0] * a[(i + 1) % n][1] - a[(i + 1) % n][0] * a[i][1];
+      const sgn = area > 0 ? 1 : -1;
+      let out = "";
+      for (let i = 0; i < n; i++) {
+        const k = (i + 1) % n;
+        const x1 = (a[i][0] + b[i][0]) / 2, y1 = (a[i][1] + b[i][1]) / 2, x2 = (a[k][0] + b[k][0]) / 2, y2 = (a[k][1] + b[k][1]) / 2;
+        const nx = (y2 - y1) * sgn, ny = -(x2 - x1) * sgn;
+        const facing = v.persp ? nx * (v.cx - (x1 + x2) / 2) + ny * (v.cy - (y1 + y2) / 2) : nx * v.sin + ny * v.cos;
+        if (facing <= 0) continue;
+        const lit = v.persp ? nx + ny * 0.6 < 0 : nx * v.cos - ny * v.sin < 0;
+        const q = [a[i], a[k], b[k], b[i]].map(([x, y, z]) => v.proj(x, y, z));
+        out += poly(q, lit ? col.side : col.side2, `stroke="${lit ? col.side : col.side2}" stroke-width="0.7"`);
+      }
+      if (lid) out += poly(b.map(([x, y, z]) => v.proj(x, y, z)), col.top);
+      return out;
     };
     // Is the side of the car with this local outward normal turned towards the viewer?
-    const [ox, oy] = furnitureLocalToWorld(f, w, h, w / 2, h / 2);
+    const [ox, oy] = W(w / 2, h / 2);
     const faces = (nxl, nyl, lx, ly) => {
-      const [px, py] = furnitureLocalToWorld(f, w, h, w / 2 + nxl, h / 2 + nyl);
-      const nx = px - ox;
-      const ny = py - oy;
-      const [wx, wy] = furnitureLocalToWorld(f, w, h, lx, ly);
+      const [px, py] = W(w / 2 + nxl, h / 2 + nyl);
+      const nx = px - ox, ny = py - oy;
+      const [wx, wy] = W(lx, ly);
       return v.persp ? nx * (v.cx - wx) + ny * (v.cy - wy) > 0 : nx * v.sin + ny * v.cos > 0;
     };
-    const { b0, belt, roof: rz } = S;
-    const wr = Math.min(32, b0 + 18);
+    const { b0, belt, roof: rz, R } = S;
+    const xa = w * S.cab[1];
+    // The body line: full height at the cabin, sloping down over the bonnet (and a little to a sedan's boot).
+    const shoulder = (lx) => (lx > xa ? belt - (S.hood * (lx - xa)) / (w - xa) : lx < w * S.cab[0] && S.trunk ? belt - S.trunk : belt);
+    const wheelsX = [w * 0.17 + R * 0.2, w * 0.81];
+    // A wheel: tyre, rim and hub on the outer face (axis across the car).
+    const wheel = (lx, out) => {
+      const yo = out < 0 ? -1 : h + 1;
+      const yi = out < 0 ? 16 : h - 16;
+      const N = 16;
+      const disc = (y, r) => Array.from({ length: N }, (_, k) => P(lx + Math.cos((k / N) * Math.PI * 2) * r, y, R + Math.sin((k / N) * Math.PI * 2) * r));
+      const a = disc(yi, R);
+      const b = disc(yo, R);
+      let svg2 = poly(a, "#141518");
+      for (let k = 0; k < N; k++) svg2 += poly([a[k], a[(k + 1) % N], b[(k + 1) % N], b[k]], "#1c1d20");
+      if (!faces(0, out, lx, out < 0 ? 0 : h)) return svg2;
+      svg2 += poly(b, "#232427");
+      svg2 += poly(disc(yo + (out < 0 ? -0.5 : 0.5), R * 0.64), "#a9afb7", `stroke="#6f757d" stroke-width="0.8"`);
+      // Five spokes' worth of shadow keeps the rim from looking like a plate.
+      const spk = Array.from({ length: 5 }, (_, k) => {
+        const an = (k / 5) * Math.PI * 2 + 0.3;
+        const p0 = P(lx, yo + out, R);
+        const p1 = P(lx + Math.cos(an) * R * 0.6, yo + out, R + Math.sin(an) * R * 0.6);
+        return `<line x1="${p0[0].toFixed(1)}" y1="${p0[1].toFixed(1)}" x2="${p1[0].toFixed(1)}" y2="${p1[1].toFixed(1)}" stroke="#7c828a" stroke-width="2.2"/>`;
+      }).join("");
+      return svg2 + spk + poly(disc(yo + out, R * 0.18), "#3a3d42");
+    };
     let svg = "";
-    // Tyres with a light rim on the outer side.
-    for (const fx of [0.15, 0.75]) for (const [y0, y1, out] of [[1, 9, -1], [h - 9, h - 1, 1]]) {
-      svg += this.prism(rr(w * fx, y0, w * fx + wr * 2.1, y1, 4), 0, wr, tyre, O);
-      if (faces(0, out, w * fx + wr * 1.05, out < 0 ? 0 : h)) {
-        const yr = out < 0 ? [0, 1.5] : [h - 1.5, h];
-        svg += this.prism(rr(w * fx + wr * 0.45, yr[0], w * fx + wr * 1.65, yr[1], 1), wr * 0.25, wr * 0.8, rim, O);
+    // Wheels on the far side go behind the body.
+    for (const out of [-1, 1]) if (!faces(0, out, w / 2, out < 0 ? 0 : h)) for (const lx of wheelsX) svg += wheel(lx, out);
+    // Body: dark trim along the sills, a lower body bulging out to the widest point, then the shoulder with the bonnet.
+    const r0 = h * 0.26;
+    const sill = ring(8, 9, w - 8, h - 9, r0, b0);
+    const waist = ring(2, 2, w - 2, h - 2, h * 0.3, (lx) => Math.min(shoulder(lx) - 10, b0 + (belt - b0) * 0.55));
+    const top = ring(5, 5, w - 5, h - 5, h * 0.28, shoulder);
+    svg += shell(sill, waist, S.clad ? clad : lower, false);
+    svg += shell(waist, top, body, true);
+    // Wheel arches on the near side, then those wheels.
+    for (const out of [-1, 1]) if (faces(0, out, w / 2, out < 0 ? 0 : h)) for (const lx of wheelsX) {
+      const ya = out < 0 ? 1.5 : h - 1.5;
+      const arch = Array.from({ length: 11 }, (_, k) => P(lx + Math.cos((k / 10) * Math.PI) * (R + 5), ya, R + Math.sin((k / 10) * Math.PI) * (R + 5)));
+      svg += poly(arch, S.clad ? "#1f2124" : hexMix(c, "#000000", 0.55)) + wheel(lx, out);
+    }
+    // Lights: slim lamps on the nose, a bar across the rear, following the rounded corners; only on the end that is seen.
+    const rT = h * 0.28;
+    const edgeX = (y, front) => {
+      const dy = y < 5 + rT ? 5 + rT - y : y > h - 5 - rT ? y - (h - 5 - rT) : 0;
+      const off = rT - Math.sqrt(Math.max(0, rT * rT - dy * dy)) - 0.6;
+      return front ? w - 5 - off : 5 + off;
+    };
+    const lampBand = (y0, y1, front, za, zb, fill, stroke) => {
+      const ys = Array.from({ length: 7 }, (_, k) => y0 + ((y1 - y0) * k) / 6);
+      const upper = ys.map((y) => P(edgeX(y, front), y, za));
+      const lowerB = ys.slice().reverse().map((y) => P(edgeX(y, front), y, zb));
+      return poly([...upper, ...lowerB], fill, `stroke="${stroke}" stroke-width="0.6"`);
+    };
+    if (faces(1, 0, w, h / 2)) {
+      const zl = shoulder(w - 5) - 6;
+      svg += lampBand(12, h * 0.34, true, zl, zl - 5, "#f7f3e8", "#cfc9b8") + lampBand(h * 0.66, h - 12, true, zl, zl - 5, "#f7f3e8", "#cfc9b8");
+      svg += lampBand(h * 0.34, h * 0.66, true, zl - 1.5, zl - 3, "#e9e4d6", "#e9e4d6");
+    } else {
+      const zl = shoulder(5) - 8;
+      svg += lampBand(10, h - 10, false, zl, zl - 5, "#b3262d", "#7d1a1f");
+    }
+    // The glasshouse as one tapering piece, with body-coloured pillars, then the roof.
+    const gBase = ring(w * S.cab[0], 11, xa, h - 11, h * 0.2, (lx) => shoulder(lx));
+    const gTop = ring(w * S.top[0], 19, w * S.top[1], h - 19, h * 0.14, rz);
+    svg += shell(gBase, gTop, glass, false);
+    for (const out of [-1, 1]) if (faces(0, out, w / 2, out < 0 ? 0 : h)) {
+      const yb = out < 0 ? 11 : h - 11;
+      const yt = out < 0 ? 19 : h - 19;
+      // B pillar in the middle of the side glass, and the C pillar at the back.
+      for (const [k, wd] of [[0.5, 7], [0.06, 12]]) {
+        const xb = w * (S.cab[0] + (xa / w - S.cab[0]) * k);
+        const xt = w * (S.top[0] + (S.top[1] - S.top[0]) * k);
+        svg += poly([P(xb, yb, belt), P(xb + wd, yb, belt), P(xt + wd * 0.8, yt, rz), P(xt, yt, rz)], hexMix(c, "#000000", 0.18));
       }
     }
-    // Body: dark trim at the bottom on the electric SUVs, a sculpted lower body and the shoulder.
-    if (S.clad) svg += this.prism(rr(4, 4, w - 4, h - 4, h * 0.27), b0, b0 + 9, clad, { ...O, noTop: true });
-    svg += this.loft(rr(5, 6, w - 5, h - 6, h * 0.26), rr(2, 3, w - 2, h - 3, h * 0.29), S.clad ? b0 + 9 : b0, belt - 9, body, { ...O, noTop: true });
-    svg += this.prism(rr(4, 5, w - 4, h - 5, h * 0.27), belt - 9, belt, body, O);
-    // Lights: a bar across the front and across the rear, only on the side that is seen.
-    const bar = (x0, x1, col) => this.prism(rr(x0, 12, x1, h - 12, 1.5), belt - 13, belt - 8, { top: col, side: col, side2: hexMix(col, "#000000", 0.2), edge: "none" }, O);
-    const front = faces(1, 0, w, h / 2);
-    if (front) svg += bar(w - 5, w - 1.5, "#f6f2e6");
-    else svg += bar(1.5, 5, "#b3262d");
-    // The glasshouse as one tapered piece, then the roof.
-    svg += this.loft(rr(w * S.cab[0], 10, w * S.cab[1], h - 10, h * 0.2), rr(w * S.top[0], 17, w * S.top[1], h - 17, h * 0.13), belt, rz, glass, { ...O, noTop: true });
-    svg += this.prism(rr(w * S.top[0] + 1, 17, w * S.top[1] - 1, h - 17, h * 0.13), rz, rz + 3, body, O);
-    if (S.clad) svg += this.prism(rr(w * S.top[0] + 10, h * 0.3, w * S.top[1] - 10, h * 0.7, h * 0.07), rz + 3, rz + 3.5, glass, O);
-    if (S.rails) for (const [y0, y1] of [[19, 23], [h - 23, h - 19]]) svg += this.prism(rr(w * (S.top[0] + 0.02), y0, w * (S.top[1] - 0.02), y1, 1.5), rz + 3, rz + 6, clad, O);
+    const roofRing = ring(w * S.top[0] + 1, 19, w * S.top[1] - 1, h - 19, h * 0.14, rz + 3);
+    svg += shell(ring(w * S.top[0] + 1, 19, w * S.top[1] - 1, h - 19, h * 0.14, rz), roofRing, body, true);
+    if (S.clad) svg += poly(ring(w * S.top[0] + 12, h * 0.3, w * S.top[1] - 12, h * 0.7, h * 0.07, rz + 3.2).map(([x, y, z]) => v.proj(x, y, z)), "#222a35");
+    if (S.rails) for (const [y0, y1] of [[21, 25], [h - 25, h - 21]]) svg += this.prism(ring(w * (S.top[0] + 0.02), y0, w * (S.top[1] - 0.02), y1, 1.5, 0).map(([x, y]) => [x, y]), rz + 3, rz + 6, clad, O);
     // Door mirrors on the side that is seen.
-    for (const [y0, y1, out] of [[-5, 4, -1], [h - 4, h + 5, 1]]) if (faces(0, out, w * S.cab[1], out < 0 ? 0 : h))
-      svg += this.prism(rr(w * (S.cab[1] - 0.07), y0, w * (S.cab[1] - 0.02), y1, 2), belt + 2, belt + 9, body, O);
+    for (const out of [-1, 1]) if (faces(0, out, xa, out < 0 ? 0 : h)) {
+      const y0 = out < 0 ? -7 : h - 3;
+      const y1 = out < 0 ? 3 : h + 7;
+      svg += shell(ring(xa - 22, y0, xa - 8, y1, 2, belt + 4), ring(xa - 22, y0, xa - 8, y1, 2, belt + 14), body, true);
+    }
     if (f.charging && carCharging(this.st(f.charging))) {
       // The charge port sits at the left rear: drawn only when that side is seen.
       if (faces(0, -1, w * 0.07, 0)) {
