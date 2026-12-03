@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.22.1";
+const VERSION = "1.22.2";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
