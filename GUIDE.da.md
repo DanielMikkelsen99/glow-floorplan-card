@@ -179,12 +179,25 @@ Bilen viser **batteri i %, rækkevidde og ⚡, når den lader** direkte på plan
 ### Radiatorer, aircondition og gulvvarme
 
 - **Radiator** og **Aircondition** findes under *Varme & køling* i møbellisten. Vælg termostaten (climate). Radiatoren gløder varmt, når den varmer; airconditionen blæser blå luft, når den køler.
-- **Gulvvarme** vælges på rummet; gulvet bliver varmt farvet, mens det varmer.
+- **Varmekilde** vælges på rummet; gulvet bliver varmt farvet, mens det varmer. Feltet vises kun, når rummet har en radiator, aircondition eller gulvvarme (placeret i rummet eller i dets område).
+- **Brændeovn** (under *Varme & køling*): vælg en temperaturføler (brænder over 45 °C, kan ændres), en kontakt eller en termostat. Ilden lyser i lågen og varmer gulvet foran, mens den brænder.
 - Hold fingeren på en radiator, en aircondition eller et rum: − og + justerer 0,5 °C ad gangen (flere tryk lægges sammen og sendes samlet), med den ønskede temperatur i midten og den aktuelle under.
+
+### Målinger i farve
+
+Under *Kortindstillinger → Målinger* vælger du *Farve på rummet + lille tal*. Hvert rums gulv farves efter temperaturen: blåt, når det er koldt, grønt omkring 20–23 °C og orange til rødt, når det er varmt. Målingerne bliver til små tal, f.eks. `22,4° · 61%`. En måling kan have to enheder (*Entitet 2*), f.eks. temperatur og fugtighed på badeværelset. Hold på et rum for at se dets målinger øverst i kortet; tryk på en for historikken.
+
+### Have og terrasse
+
+Under *Have & terrasse* i møbellisten: havebord med stole, loungesofa, liggestol, parasol og tre levende møbler:
+- **Terrassevarmer** med en kontakt: gløder varmt rundt om sig, når den er tændt. Tryk tænder/slukker.
+- **Markise** med sin cover-enhed: sæt den lange bagkant mod ydersiden af væggen. Den tegnes så langt ude, som markisen er kørt ud. Tryk kører den ud eller ind.
+- **Vanding** med en kontakt eller ventil: cirklen er området, der vandes, og vandet sprøjter, mens den kører. Tryk tænder/slukker.
 
 ### Vægge i 3D og vinduer fra gulv til loft
 
-- Under *Kortindstillinger → Vægge i 3D*: *Som nu*, *Fuld højde* (til loftet) eller *Kun en lav kant*. Gælder 3D-visningen; 2D er uændret.
+- I 3D står **Lav / Halv / Fuld** ved siden af 2D/3D: en lav kant, halv højde eller til loftet. Valget huskes i browseren. 2D er uændret.
+- Fulde vægge er så høje som et rigtigt rum i din tegnings målestok (regnet ud fra dørenes bredde). Vinduer har brystning og væg over sig, og døre har væg over karmen – undtagen vinduer fra gulv til loft.
 - Sæt flueben i *Gulv til loft* på et vindue, så glasset (og solindfald og gardin) går helt ned til gulvet.
 
 ### Flyt musikken mellem højttalere
@@ -203,7 +216,7 @@ Kortet og editoren findes på dansk og engelsk. Som standard følger de brugeren
 
 Til en tablet på væggen. Under *Kioskvisning og gæstetilstand* i editoren:
 - *Når adressen ender på ?kiosk*: dashboardet åbnet med `?kiosk` (f.eks. `/dashboard-forside/0?kiosk`) bliver til kiosk; telefoner uden `?kiosk` ser det normale kort. *Altid* bruges til et dashboard kun til tabletten.
-- Home Assistants menu og topbjælke skjules. Ved siden af plantegningen: ur, dato, vejr, etageknapper, **scener**, **Lige nu** (tændte lys med Sluk-knap, åbne døre/vinduer, robotter, musik) og alarmen. **Advarsler** (vandlæk, røg …) fylder skærmen, indtil man trykker dem væk.
+- Home Assistants menu og topbjælke skjules. Ved siden af plantegningen: ur, dato, vejr, etageknapper, **scener**, **Lige nu** (tændte lys med Sluk-knap, åbne døre/vinduer, robotter, musik) og alarmen. Scener, advarsler og *Mere i "Lige nu"* vises som brikker i editoren: × fjerner en, feltet tilføjer. Alarmen kan vises med knap, kun som visning eller skjules helt. **Advarsler** (vandlæk, røg …) fylder skærmen, indtil man trykker dem væk.
 - Efter et minut uden berøring går den tilbage til oversigten; om natten dæmpes skærmen. Hold på uret i 3 sekunder for at forlade kiosken.
 - **Gæstetilstand** slås til og fra med lås-knappen i kiosken og kræver PIN-koden. Den styres af en kontakt (input_boolean), og mens den er tændt, kan tabletten kun bruge det, du har krydset af under *Gæster må*. Telefoner og andre dashboards påvirkes ikke.
 

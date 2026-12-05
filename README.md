@@ -157,6 +157,7 @@ The editor has five tabs:
 | `ring_states` | States that show a pulsing ring (vacuums and mowers have sensible defaults) |
 | `tap_action`, `hold_action`, `double_tap_action` | Standard Home Assistant actions |
 | `attribute`, `prefix`, `suffix`, `decimals` | For labels |
+| `entity2` | Label: a second value in the same reading, e.g. humidity next to the temperature |
 
 Lights glow inside the room they stand in. Lights outside every room (outdoor lamps) get a soft halo.
 
@@ -403,11 +404,25 @@ A car shows its **battery %, range and ⚡ while charging** right on the plan. H
 ### Heating and cooling
 
 - **Radiators** (`radiator`) and **air conditioners** (`air_conditioner`, a wall unit high up) under *Varme & køling*, with `entity: climate.xxx`. A radiator glows warm while it heats; an air conditioner blows blue air while it cools (red while it heats). Hold for − set point + in steps of 0.5 °C (several taps add up and are sent once) and the hvac modes.
-- **Floor heating**: `heating: climate.xxx` on a room tints the floor warm while it heats. Holding the room shows a − / + row for its floor heating and for every radiator and air conditioner in it.
+- **Heat source of a room**: `heating: climate.xxx` on a room tints the floor warm while it heats. In the editor the field (*Varmekilde*) only shows when the room has a radiator, air conditioner or floor heating (placed in it, or in its area), and lists those. Holding the room shows a − / + row for its heat source and for every radiator, air conditioner and climate device in it.
+- A **wood stove** (`wood_stove`, *Brændeovn*) with `entity:` a temperature sensor (burning above `threshold`, default 45 °C), a switch or a thermostat shows fire in its door and warms the floor in front while it burns.
+
+### Readings in colour
+
+`readings: color` (*Kortindstillinger → Målinger*) tints each room's floor by its temperature: blue when cold, green around 20–23 °C, orange to red when warm. The temperature comes from a reading placed in the room (or the current temperature of its heat source), and the readings shrink to small text such as `22,4° · 61%`. A reading can show two entities (`entity2`). Holding a room lists its readings at the top of the card; tap one for its history.
+
+### Garden and terrace
+
+Under *Have & terrasse*: `garden_table` (with chairs), `garden_lounge`, `sun_lounger`, `parasol`, and three live pieces:
+
+- `patio_heater` with `light: switch.xxx` glows warm around itself while on; tap toggles it.
+- `awning` with `entity: cover.xxx`: put the long back edge against the outside of a wall. It is drawn as far out as the awning is (from `current_position`), in 3D sloping out from high on the wall; tap runs it out or in.
+- `sprinkler` with `entity: switch.xxx` or `valve.xxx`: its circle is the watered area; water sprays while it runs; tap toggles it.
 
 ### 3D walls and floor-to-ceiling windows
 
-- `view_3d: { walls: full }` draws the walls to the ceiling in the turnable 3D view, `walls: low` only a low edge; without it they stay half height. The 2D view is unchanged.
+- In 3D a **Lav / Halv / Fuld** switch next to 2D/3D sets the wall height: a low edge, half height or to the ceiling. The choice is remembered per browser; `view_3d: { walls: full | low }` is the starting value and `wall_toggle: false` hides the switch. The 2D view is unchanged.
+- Full walls are as high as a real room on your plan's scale (read off the width of the doors, or `ceiling_height`). Windows then have a sill and wall above them, and doors a lintel.
 - A window with `full: true` (*Gulv til loft*) has no sill: glass, sunlight and blind go all the way down to the floor.
 
 ### Music: drag it to another speaker
@@ -424,7 +439,7 @@ The card and its editor speak Danish and English. By default they follow the use
 
 ### Kiosk view and guest mode
 
-For a wall tablet. `kiosk: true` turns the card into a full-screen kiosk when the dashboard address ends with `?kiosk` (other devices see the normal card); `kiosk: always` does it everywhere (for a dashboard of its own). Home Assistant's sidebar and header are hidden. Beside the plan: clock, date and weather, floor buttons, **scenes** (`kiosk_scenes`), **"Lige nu"** (lights on with a switch-off button, open doors and windows, robots running, music playing, and `kiosk_status` entities) and the alarm (`kiosk_alarm`, the first one by default). `kiosk_alerts` (e.g. water leak, smoke) fill the screen until tapped away. After `kiosk_idle` seconds (60) it returns to the overview; at night it dims (`kiosk_dim: false` to turn off). Hold the clock for 3 seconds to leave the kiosk.
+For a wall tablet. `kiosk: true` turns the card into a full-screen kiosk when the dashboard address ends with `?kiosk` (other devices see the normal card); `kiosk: always` does it everywhere (for a dashboard of its own). Home Assistant's sidebar and header are hidden. Beside the plan: clock, date and weather, floor buttons, **scenes** (`kiosk_scenes`), **"Lige nu"** (lights on with a switch-off button, open doors and windows, robots running, music playing, and `kiosk_status` entities) and the alarm (`kiosk_alarm`, the first one by default; `kiosk_alarm_mode: view` shows it without the arm/disarm button, `off` hides it). In the editor, scenes, alerts and "Lige nu" are chips: × removes one, the field adds one. `kiosk_alerts` (e.g. water leak, smoke) fill the screen until tapped away. After `kiosk_idle` seconds (60) it returns to the overview; at night it dims (`kiosk_dim: false` to turn off). Hold the clock for 3 seconds to leave the kiosk.
 
 **Guest mode** limits what can be used in the kiosk while `guest_entity` (an input_boolean or switch) is on. The lock button in the kiosk turns it on and off and asks for a PIN (`guest_pin_hash`, set in the editor; only a hash is stored). `guest_allow` lists what guests may use (default lights, music/TV, heating, covers, fans and scenes; also `script`, `switch`, `vacuum`, `lock`, `garage`, `camera`). Guests get no *Detaljer* and cannot use the alarm. Other devices and dashboards are not affected.
 
