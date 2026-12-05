@@ -139,6 +139,8 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Varmekilde": "Heat source",
+  "Reguleres, når man holder på rummet. Gulvet lyser varmt, mens den varmer.": "Adjusted by holding the room. The floor glows warm while it heats.",
   "Væghøjde i 3D": "Wall height in 3D",
   "Lav": "Low",
   "Halv": "Half",
@@ -748,6 +750,27 @@ function areaSuggestions(hass, c, areaId) {
   }
   const order = (x) => (x.motion ? 99 : AREA_DOMAINS.indexOf(domainOf(x.id)));
   return out.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+}
+
+/**
+ * The heat sources of a room: radiators and air conditioners placed in it,
+ * climate devices placed in it, and the climate entities of its area.
+ */
+function roomClimates(hass, c, room) {
+  if (!room || room.points.length < 3) return [];
+  const ids = [];
+  const add = (id) => id && domainOf(id) === "climate" && !ids.includes(id) && ids.push(id);
+  (c.furniture || []).forEach((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points) && add(f.entity));
+  (c.devices || []).forEach((d) => d.type !== "label" && pointInPolygon(d.x, d.y, room.points) && add(d.entity));
+  const area = hass && hass.entities ? roomArea(hass, room) : null;
+  if (area) {
+    for (const e of Object.values(hass.entities)) {
+      if (domainOf(e.entity_id) !== "climate" || e.hidden) continue;
+      const a = e.area_id || (e.device_id && hass.devices && hass.devices[e.device_id] && hass.devices[e.device_id].area_id);
+      if (a === area && hass.states[e.entity_id]) add(e.entity_id);
+    }
+  }
+  return ids;
 }
 
 /** Free spots inside a room for new icons, spread out from its middle. */
@@ -6229,12 +6252,13 @@ class GlowFloorplanCard extends HTMLElement {
           <label class="qs">${ic("mdi:brightness-6")}<input type="range" min="1" max="100" value="${bri || 1}" data-q="bri" data-e="${esc(lights.join(","))}"></label>`;
       }
       // Everything else placed in the room: a tap on a chip opens its own controls.
-      const inRoom = this._fv.devices.filter((d) => d.type !== "label" && d.entity && !lights.includes(d.entity) && pointInPolygon(d.x, d.y, room.points) && this._allowed(d.entity));
+      const inRoom = this._fv.devices.filter((d) => d.type !== "label" && d.entity && domainOf(d.entity) !== "climate" && !lights.includes(d.entity) && pointInPolygon(d.x, d.y, room.points) && this._allowed(d.entity));
       if (inRoom.length) {
         html += `<div class="qchips">${inRoom.map((d) => `<button class="qchip ${isOn(h.states[d.entity]) ? "on" : ""}" data-q="sub" data-e="${esc(d.entity)}">${ic(d.icon || (h.states[d.entity] && h.states[d.entity].attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline")}<span data-nt>${esc(name(d.entity))}</span></button>`).join("")}</div>`;
       }
       // Floor heating and the radiators in the room: − set point +.
-      const thermos = [room.heating, ...this._fv.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)]
+      const thermos = [room.heating, ...this._fv.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity),
+        ...this._fv.devices.filter((d) => d.type !== "label" && domainOf(d.entity) === "climate" && pointInPolygon(d.x, d.y, room.points)).map((d) => d.entity)]
         .filter((id, i, arr) => id && arr.indexOf(id) === i && h.states[id] && this._allowed(id));
       thermos.forEach((id) => (html += this._thermoHtml(id, true)));
       const vac = this._allowed("vacuum.x") ? this._vacFor(q.room) : [];
@@ -8105,7 +8129,15 @@ class GlowFloorplanCardEditor extends HTMLElement {
       <label>Navn</label><input data-r="name" value="${esc(room.name || "")}">
       <label>Bevægelse</label><input data-r="motion" list="motion-ents" placeholder="binary_sensor.x, binary_sensor.y" value="${esc(room.motion.join(", "))}">
       <label>Tryk på rum</label><input data-r="entity" list="ents" placeholder="fx light.stue (valgfri)" value="${esc(room.entity || "")}">
-      <label>Gulvvarme</label><input data-r="heating" list="climate-ents" placeholder="climate.gulvvarme_bad (valgfri)" value="${esc(room.heating || "")}">
+      ${(() => {
+        // Only when the room has a radiator, floor heating or AC to pick (or one is already chosen).
+        const cl = roomClimates(this._hass, this._config, room);
+        if (room.heating && !cl.includes(room.heating)) cl.unshift(room.heating);
+        if (!cl.length) return "";
+        const nm = (id) => (this._hass && this._hass.states[id] && this._hass.states[id].attributes.friendly_name) || id;
+        return `<label>Varmekilde</label><select data-r="heating"><option value="">Ingen</option>${cl.map((id) => `<option value="${esc(id)}" ${room.heating === id ? "selected" : ""} data-nt>${esc(nm(id))}</option>`).join("")}</select>
+          <span></span><span class="hint">Reguleres, når man holder på rummet. Gulvet lyser varmt, mens den varmer.</span>`;
+      })()}
       <label>Gulv</label><select data-r="floor"><option value="">Automatisk</option><option value="none" ${room.floor === "none" ? "selected" : ""}>Intet (ensfarvet)</option>${Object.entries(FLOORS).map(([k, v]) => `<option value="${k}" ${room.floor === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <label>Vis navn</label><input data-r="show_name" type="checkbox" ${room.show_name === false ? "" : "checked"}>
       ${this._areaHtml(room)}
