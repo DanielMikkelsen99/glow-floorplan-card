@@ -6877,6 +6877,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
   setConfig(config) {
     this._raw = config;
     if (this._dragging) return;
+    // Home Assistant hands every change we send back to us, sometimes late. A config we
+    // sent ourselves is already what we show: rebuilding the editor then would close an
+    // open dropdown and, for an older echo, throw away the changes made since.
+    const sig = JSON.stringify(config);
+    if (this._sent && this._sent.includes(sig)) return;
+    this._sent = [];
     this._full = normalizeConfig(config);
     if (this._floorIdx === undefined) this._floorIdx = floorIndexOf(this._full, this._full.default_floor);
     this._floorIdx = Math.max(0, Math.min(this._full.floors.length - 1, this._floorIdx));
@@ -6913,7 +6919,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       if (this._raw && this._raw.size) out.size = clone(this._raw.size);
       for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
       out.type = (this._raw && this._raw.type) || `custom:${CARD_TAG}`;
-      fireEvent(this, "config-changed", { config: out });
+      this._send(out);
       return;
     }
     this._syncGlobals();
@@ -6931,6 +6937,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
       delete out.floor_name;
     }
     out.type = (this._raw && this._raw.type) || `custom:${CARD_TAG}`;
+    this._send(out);
+  }
+
+  /** Send the config to Home Assistant and remember it, so its echo does not rebuild the editor. */
+  _send(out) {
+    this._sent = [...(this._sent || []).slice(-19), JSON.stringify(out)];
     fireEvent(this, "config-changed", { config: out });
   }
 
