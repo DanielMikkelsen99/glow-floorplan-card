@@ -139,6 +139,12 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Vis med knap til at slå til og fra": "Show with a button to arm and disarm",
+  "Kun visning": "Display only",
+  "Tilføj scene eller script": "Add a scene or script",
+  "Tilføj fx binary_sensor.vandlaek": "Add e.g. binary_sensor.water_leak",
+  "Tilføj fx sensor.temperatur_stue": "Add e.g. sensor.living_room_temperature",
+  "Fjern": "Remove",
   "Skift mellem 2D og 3D": "Switch between 2D and 3D",
   "Nulstil drejning og zoom": "Reset turn and zoom",
   "Luk": "Close",
@@ -6440,11 +6446,12 @@ class GlowFloorplanCard extends HTMLElement {
     const status = this._kioskStatus();
     html += `<div class="ksec">Lige nu</div>${status.map((x, i) => `<div class="kchip"><i style="background:${x.color};box-shadow:0 0 8px ${x.color}"></i><span data-nt>${esc(x.text)}</span>${x.btn ? `<button data-k="status" data-i="${i}">${esc(x.btn)}</button>` : ""}</div>`).join("")}`;
     html += `<div class="kgrow"></div>`;
-    const aid = c.kiosk_alarm === false ? null : c.kiosk_alarm || Object.keys(h.states).find((k) => k.startsWith("alarm_control_panel."));
+    const aid = c.kiosk_alarm === false || c.kiosk_alarm_mode === "off" ? null : c.kiosk_alarm || Object.keys(h.states).find((k) => k.startsWith("alarm_control_panel."));
     const a = aid && h.states[aid];
     if (a) {
       const disarmed = a.state === "disarmed";
-      const btn = this._guest() ? "" : `<button data-k="alarm">${disarmed ? "Tilkobl" : "Frakobl"}</button>`;
+      // "Kun visning": the state is shown, but there is no button to arm or disarm.
+      const btn = this._guest() || c.kiosk_alarm_mode === "view" ? "" : `<button data-k="alarm">${disarmed ? "Tilkobl" : "Frakobl"}</button>`;
       html += `<div class="kalarm ${a.state === "triggered" ? "trig" : ""}"><div><b data-nt>${esc(name(aid))}</b><small>${esc(tx(ALARM_STATES[a.state] || a.state))}</small></div>${btn}</div>`;
     }
     // Alerts fill the screen until they are tapped away (or go off again).
@@ -6625,6 +6632,11 @@ const EDITOR_STYLES = `
   .bar button.on { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
   .bar button.danger, .panel button.danger { color: var(--error-color, #db4437); }
   .hint { font-size: 12px; color: var(--secondary-text-color); }
+  .klist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .klist input { flex: 1 1 160px; min-width: 0; }
+  .kchipx { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; border-radius: 14px; background: rgba(127,127,127,.16); font-size: 13px; }
+  .kchipx button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 10px; }
+  .kchipx button:hover { background: rgba(127,127,127,.25); }
   .stage { position: relative; border-radius: 12px; overflow: hidden; border: 1px dashed var(--divider-color, #ccc); touch-action: none; }
   .stage .dev { cursor: grab; outline: none; }
   .stage .dev.sel { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 3px; border-radius: 50%; }
@@ -7039,6 +7051,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
         <datalist id="motion-ents">${this._entityOptions((id) => id.startsWith("binary_sensor."))}</datalist>`;
       this.shadowRoot.querySelector(".ed").appendChild(box);
       box.querySelectorAll("[data-g]").forEach((inp) => inp.addEventListener("change", () => this._globalField(inp.dataset.g, inp)));
+      this._wireListChips(box);
       localize(box);
       return;
     }
@@ -7149,6 +7162,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       });
     }
     root.querySelectorAll("[data-g]").forEach((inp) => inp.addEventListener("change", () => this._globalField(inp.dataset.g, inp)));
+    this._wireListChips(root);
     localize(root);
     this._wirePanel();
     this._renderStage();
@@ -8050,7 +8064,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
   _kioskPanel() {
     const c = this._config;
     const k = c.kiosk === "always" ? "always" : c.kiosk ? "url" : "";
-    const val = (v) => esc(listOf(v).join(", "));
+    // A list of entities: one chip per entity (× removes it) and a field that adds one more.
+    const chips = (key, list, ph) => `<div class="klist">${listOf(c[key]).map((id, i) => {
+      const s2 = this._hass && this._hass.states[id];
+      return `<span class="kchipx" title="${esc(id)}"><span data-nt>${esc((s2 && s2.attributes.friendly_name) || id)}</span><button type="button" data-grm="${key}" data-i="${i}" title="Fjern" aria-label="Fjern">×</button></span>`;
+    }).join("")}<input data-g="${key}" data-add="1" list="${list}" placeholder="${esc(ph)}"></div>`;
+    const am = c.kiosk_alarm === false || c.kiosk_alarm_mode === "off" ? "off" : c.kiosk_alarm_mode === "view" ? "view" : "";
     const allow = Array.isArray(c.guest_allow) ? c.guest_allow : GUEST_DEFAULT;
     return `<details ${this._kioskOpen ? "open" : ""} class="kioskdetails"><summary class="hint">Kioskvisning og gæstetilstand</summary>
       <div class="panel" style="margin-top:8px">
@@ -8060,12 +8079,17 @@ class GlowFloorplanCardEditor extends HTMLElement {
           <option value="always" ${k === "always" ? "selected" : ""}>Altid (eget dashboard)</option>
         </select>
         <span></span><span class="hint">Plantegningen fylder hele skærmen med ur, vejr, scener og "Lige nu" ved siden af. Home Assistants menu skjules. Hold på uret i 3 sekunder for at forlade den.</span>
-        <label>Scener</label><input data-g="kiosk_scenes" list="scene-ents" placeholder="scene.godnat, script.film" value="${val(c.kiosk_scenes)}">
+        <label>Scener</label>${chips("kiosk_scenes", "scene-ents", "Tilføj scene eller script")}
         <label>Vejr</label><input data-g="kiosk_weather" list="weather-ents" placeholder="Første vejr-entitet" value="${esc(c.kiosk_weather || "")}">
-        <label>Alarm</label><input data-g="kiosk_alarm" list="alarm-ents" placeholder="Første alarm, hvis der er en" value="${esc(c.kiosk_alarm || "")}">
-        <label>Advarsler</label><input data-g="kiosk_alerts" list="motion-ents" placeholder="binary_sensor.vandlaek, binary_sensor.roeg" value="${val(c.kiosk_alerts)}">
+        <label>Alarm</label><select data-g="kiosk_alarm_mode">
+          <option value="" ${am === "" ? "selected" : ""}>Vis med knap til at slå til og fra</option>
+          <option value="view" ${am === "view" ? "selected" : ""}>Kun visning</option>
+          <option value="off" ${am === "off" ? "selected" : ""}>Skjul</option>
+        </select>
+        ${am === "off" ? "" : `<span></span><input data-g="kiosk_alarm" list="alarm-ents" placeholder="Første alarm, hvis der er en" value="${esc(typeof c.kiosk_alarm === "string" ? c.kiosk_alarm : "")}">`}
+        <label>Advarsler</label>${chips("kiosk_alerts", "motion-ents", "Tilføj fx binary_sensor.vandlaek")}
         <span></span><span class="hint">Fylder skærmen, når de er tændt, indtil man trykker dem væk.</span>
-        <label>Mere i "Lige nu"</label><input data-g="kiosk_status" list="ents" placeholder="sensor.temperatur_stue" value="${val(c.kiosk_status)}">
+        <label>Mere i "Lige nu"</label>${chips("kiosk_status", "ents", "Tilføj fx sensor.temperatur_stue")}
         <label>Tilbage efter</label><div class="grid2"><input data-g="kiosk_idle" type="number" min="10" value="${Number(c.kiosk_idle) || 60}"><span class="hint">sekunder uden berøring</span></div>
         <label>Dæmp om natten</label><input data-g="kiosk_dim" type="checkbox" ${c.kiosk_dim === false ? "" : "checked"}>
         <h3 style="margin-top:6px">Gæstetilstand (kun i kioskvisning)</h3>
@@ -8077,6 +8101,19 @@ class GlowFloorplanCardEditor extends HTMLElement {
     </details>`;
   }
 
+  /** × on a chip in an entity list (kiosk scenes, alerts, "Lige nu") removes that entity. */
+  _wireListChips(root) {
+    root.querySelectorAll("[data-grm]").forEach((b) => b.addEventListener("click", () => {
+      const key = b.dataset.grm;
+      const l = listOf(this._config[key]);
+      l.splice(Number(b.dataset.i), 1);
+      l.length ? (this._config[key] = l) : delete this._config[key];
+      this._kioskOpen = true;
+      this._emit();
+      this._render();
+    }));
+  }
+
   _globalField(key, inp) {
     const c = this._config;
     const setList = (k) => {
@@ -8086,7 +8123,22 @@ class GlowFloorplanCardEditor extends HTMLElement {
     const setStr = (k) => (inp.value.trim() ? (c[k] = inp.value.trim()) : delete c[k]);
     if (key.startsWith("kiosk") || key.startsWith("guest")) this._kioskOpen = true;
     if (key === "kiosk") inp.value === "always" ? (c.kiosk = "always") : inp.value === "url" ? (c.kiosk = true) : delete c.kiosk;
-    if (key === "kiosk_scenes" || key === "kiosk_alerts" || key === "kiosk_status") setList(key);
+    if ((key === "kiosk_scenes" || key === "kiosk_alerts" || key === "kiosk_status") && inp.dataset.add) {
+      // The add field of a chip list: one more entity, then the chips are drawn again.
+      const v = inp.value.trim();
+      if (!v) return;
+      const l = listOf(c[key]);
+      if (!l.includes(v)) l.push(v);
+      c[key] = l;
+      this._emit();
+      return this._render();
+    } else if (key === "kiosk_scenes" || key === "kiosk_alerts" || key === "kiosk_status") setList(key);
+    if (key === "kiosk_alarm_mode") {
+      if (c.kiosk_alarm === false) delete c.kiosk_alarm;
+      inp.value ? (c.kiosk_alarm_mode = inp.value) : delete c.kiosk_alarm_mode;
+      this._emit();
+      return this._render();
+    }
     if (key === "kiosk_weather" || key === "kiosk_alarm" || key === "guest_entity") setStr(key);
     if (key === "kiosk_idle") Number(inp.value) && Number(inp.value) !== 60 ? (c.kiosk_idle = Math.max(10, Number(inp.value))) : delete c.kiosk_idle;
     if (key === "kiosk_dim") inp.checked ? delete c.kiosk_dim : (c.kiosk_dim = false);
