@@ -139,6 +139,12 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Målinger": "Readings",
+  "Som skilte": "As labels",
+  "Farve på rummet + lille tal": "Room colour + small number",
+  "Farve: gulvet bliver blåt (koldt), grønt (20–23°) eller orange (varmt)": "Colour: the floor turns blue (cold), green (20–23°) or orange (warm)",
+  "Entitet 2": "Entity 2",
+  "fx sensor.fugtighed_bad (valgfri)": "e.g. sensor.bathroom_humidity (optional)",
   "Vis med knap til at slå til og fra": "Show with a button to arm and disarm",
   "Kun visning": "Display only",
   "Tilføj scene eller script": "Add a scene or script",
@@ -661,11 +667,36 @@ function roomArea(hass, room) {
   return hit ? hit.area_id : null;
 }
 
+/** Is this state a temperature (device class or a degree unit)? */
+function isTempState(s) {
+  return !!s && (s.attributes.device_class === "temperature" || /°/.test(s.attributes.unit_of_measurement || ""));
+}
+
+/**
+ * Colour for a room temperature: blue when cold, green when comfortable (about
+ * 20–23 °C), orange to red when warm. In °F the scale is converted first.
+ */
+function tempColor(t, unit) {
+  let c = Number(t);
+  if (/F/.test(unit || "")) c = ((c - 32) * 5) / 9;
+  const stops = [[16, [70, 140, 255]], [19.5, [90, 180, 255]], [21.5, [100, 205, 110]], [23.5, [120, 210, 100]], [25.5, [255, 160, 60]], [28, [255, 80, 60]]];
+  if (c <= stops[0][0]) return `rgb(${stops[0][1]})`;
+  for (let i = 1; i < stops.length; i++) {
+    if (c <= stops[i][0]) {
+      const [t0, a] = stops[i - 1];
+      const [t1, b2] = stops[i];
+      const k = (c - t0) / (t1 - t0);
+      return `rgb(${a.map((v, j) => Math.round(v + (b2[j] - v) * k)).join(",")})`;
+    }
+  }
+  return `rgb(${stops[stops.length - 1][1]})`;
+}
+
 /** Every entity id already used somewhere on the plan (all floors). */
 function placedEntities(c) {
   const ids = new Set();
   for (const f of c.floors || [c]) {
-    (f.devices || []).forEach((d) => d.entity && ids.add(d.entity));
+    (f.devices || []).forEach((d) => [d.entity, d.entity2].forEach((id) => id && ids.add(id)));
     (f.furniture || []).forEach((p) => ["light", "entity", "charging", "battery", "range", "climate", "defrost"].forEach((k) => p[k] && ids.add(p[k])));
     (f.doors || []).forEach((d) => ["sensor", "cover", "entity"].forEach((k) => d[k] && ids.add(d[k])));
     (f.rooms || []).forEach((r) => {
@@ -2117,6 +2148,9 @@ const STYLES = `
   .qp .qchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
   .qp .qsub { font-size: 12px; opacity: .7; margin-top: 2px; }
   .qp .qhint { font-size: 12px; opacity: .65; }
+  .qp .qreads { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .qp .qread { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; padding: 2px 0; cursor: pointer; }
+  .qp .qread ha-icon { --mdc-icon-size: 18px; opacity: .75; }
   .qp .qlink { background: none; padding: 2px 0; opacity: .8; justify-content: flex-start; }
   .qp .qmore { background: none; opacity: .8; }
   .qp .qtemp { align-items: center; } .qp .qtemp b { font-size: 22px; flex: 1; text-align: center; }
@@ -2253,6 +2287,11 @@ const STYLES = `
     background: rgba(30,36,52,0.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(255,255,255,0.3); border-radius: 10px; padding: 2px 8px;
     text-shadow: 0 1px 2px rgba(0,0,0,0.5); white-space: nowrap;
+  }
+  .dev.chip.mini {
+    background: none; backdrop-filter: none; -webkit-backdrop-filter: none; border: 0; padding: 0 2px;
+    font-size: 11px; color: color-mix(in srgb, var(--tc, #fff) 45%, #fff);
+    text-shadow: 0 0 3px rgba(0,0,0,.85), 0 1px 2px rgba(0,0,0,.7);
   }
   .dev.unavailable ha-icon { opacity: .35; }
   .room-hit { cursor: pointer; }
@@ -2677,6 +2716,15 @@ class Renderer {
         return (o.dashed === false ? "" : `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${p.dash}" stroke-width="2" stroke-dasharray="8 8"/>`);
       })
       .join("");
+
+    // Readings in colour: each room's floor takes the colour of its temperature.
+    if (c.readings === "color") {
+      c.rooms.forEach((r) => {
+        const rt = this.roomTemp(r);
+        if (!rt) return;
+        out.glow.push(`<polygon class="tempfloor" pointer-events="none" points="${r.points.map((pt) => pt.join(",")).join(" ")}" fill="${tempColor(rt.t, rt.unit)}" fill-opacity="0.26"/>`);
+      });
+    }
 
     // Floor heating: a warm tint over the whole room while it heats.
     c.rooms.forEach((r) => {
@@ -4130,12 +4178,14 @@ class Renderer {
         const top = ty.toFixed(3);
         const una = !s || s.state === "unavailable" ? " unavailable" : "";
         if (d.type === "label") {
-          let txt = "–";
-          if (s) {
-            const unit = s.attributes.unit_of_measurement || "";
-            txt = d.attribute ? s.attributes[d.attribute] : s.state;
-            if (!isNaN(parseFloat(txt)) && d.decimals !== undefined) txt = Number(txt).toFixed(d.decimals);
-            txt = `${d.prefix || ""}${txt}${d.attribute ? "" : unit ? " " + unit : ""}${d.suffix || ""}`;
+          // Colour mode: small text in the room's colour instead of a chip.
+          const mini = this.c.readings === "color";
+          const txt = [d.entity, d.entity2].filter(Boolean).map((id) => this.readingText(id, d, mini)).join(mini ? " · " : "  ·  ");
+          if (mini) {
+            const room = this.c.rooms.find((r) => r.points.length > 2 && pointInPolygon(d.x, d.y, r.points));
+            const rt = room && this.roomTemp(room);
+            const col = rt ? tempColor(rt.t, rt.unit) : "#fff";
+            return `<div class="dev chip mini${una}" data-nt data-dev="${i}" style="left:${left}%;top:${top}%;--tc:${col}" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}">${esc(txt)}</div>`;
           }
           return `<div class="dev chip${una}" data-nt data-dev="${i}" style="left:${left}%;top:${top}%" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}">${esc(txt)}</div>`;
         }
@@ -4146,6 +4196,51 @@ class Renderer {
         return `<div class="dev${una}" data-dev="${i}" style="left:${left}%;top:${top}%;${size}" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}"><ha-icon icon="${esc(icon)}" style="color:${this.iconColor(d, s)}"></ha-icon>${note}</div>`;
       })
       .join("");
+  }
+
+  /* ---------- Readings and room temperature ---------- */
+
+  /**
+   * The room's temperature: a reading placed in the room (its first or second
+   * entity), else the current temperature of its floor heating, radiator or AC.
+   */
+  roomTemp(room) {
+    if (!room || room.points.length < 3) return null;
+    for (const d of this.c.devices) {
+      if (d.type !== "label" || !pointInPolygon(d.x, d.y, room.points)) continue;
+      for (const id of [d.entity, d.entity2]) {
+        const s = this.st(id);
+        if (isTempState(s) && !isNaN(parseFloat(s.state))) return { t: parseFloat(s.state), unit: s.attributes.unit_of_measurement };
+      }
+    }
+    const climates = [room.heating, ...this.c.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)];
+    for (const id of climates) {
+      const s = this.st(id);
+      if (s && s.attributes.current_temperature !== undefined && s.attributes.current_temperature !== null) return { t: Number(s.attributes.current_temperature), unit: (this.hass && this.hass.config && this.hass.config.unit_system && this.hass.config.unit_system.temperature) || "°C" };
+    }
+    return null;
+  }
+
+  /**
+   * The text of one entity in a reading. Small (colour mode): "22,4°" and "61%";
+   * otherwise the state with its unit, prefix and suffix as before.
+   */
+  readingText(id, d, mini) {
+    const s = this.st(id);
+    if (!s) return "–";
+    const unit = s.attributes.unit_of_measurement || "";
+    const first = id === d.entity;
+    let v = first && d.attribute ? s.attributes[d.attribute] : s.state;
+    const n = parseFloat(v);
+    if (mini && !isNaN(n) && !(first && d.attribute)) {
+      const temp = isTempState(s);
+      const dec = first && d.decimals !== undefined ? d.decimals : temp ? 1 : unit === "%" ? 0 : undefined;
+      let num = dec === undefined ? String(n) : n.toFixed(dec);
+      if (LANG === "da") num = num.replace(".", ",");
+      return `${first ? d.prefix || "" : ""}${num}${temp ? "°" : unit === "%" ? "%" : unit ? " " + unit : ""}${first ? d.suffix || "" : ""}`;
+    }
+    if (!isNaN(parseFloat(v)) && first && d.decimals !== undefined) v = Number(v).toFixed(d.decimals);
+    return first ? `${d.prefix || ""}${v}${d.attribute ? "" : unit ? " " + unit : ""}${d.suffix || ""}` : `${v}${unit ? " " + unit : ""}`;
   }
 
   /* ---------- Garage doors and blinds ---------- */
@@ -5142,6 +5237,7 @@ class Renderer {
     });
     this.c.devices.forEach((d) => {
       ids.add(d.entity);
+      if (d.entity2) ids.add(d.entity2);
       const t = this.trackSource(d);
       if (t) ids.add(t);
     });
@@ -6040,6 +6136,22 @@ class GlowFloorplanCard extends HTMLElement {
       const lights = roomLights(this._fv, room);
       const on = lights.filter((id) => isOn(h.states[id]));
       let html = `<div class="qh"><b data-nt>${esc(room.name)}</b>${close}</div>`;
+      // The room's readings (temperature, humidity …), each value with its own icon.
+      const reads = [];
+      for (const d of this._fv.devices) {
+        if (d.type !== "label" || !pointInPolygon(d.x, d.y, room.points)) continue;
+        for (const id of [d.entity, d.entity2]) {
+          const s2 = id && h.states[id];
+          if (!s2 || reads.some((r2) => r2.id === id)) continue;
+          const dc = s2.attributes.device_class;
+          const icon = s2.attributes.icon || { temperature: "mdi:thermometer", humidity: "mdi:water-percent", carbon_dioxide: "mdi:molecule-co2", illuminance: "mdi:brightness-5", pm25: "mdi:blur", pressure: "mdi:gauge" }[dc] || (isTempState(s2) ? "mdi:thermometer" : "mdi:gauge");
+          const val = h.formatEntityState ? h.formatEntityState(s2) : `${s2.state}${s2.attributes.unit_of_measurement ? ` ${s2.attributes.unit_of_measurement}` : ""}`;
+          // A tap shows the history (not for guests).
+          const tag = this._guest() ? "span" : "button";
+          reads.push({ id, html: `<${tag} class="qread" ${tag === "button" ? `data-q="more" data-e="${esc(id)}"` : ""} title="${esc(s2.attributes.friendly_name || id)}">${ic(icon)}<span data-nt>${esc(val)}</span></${tag}>` });
+        }
+      }
+      if (reads.length) html += `<div class="qreads">${reads.map((r2) => r2.html).join("")}</div>`;
       if (lights.length && this._allowed("light.x")) {
         const bri = on.length ? Math.round(on.reduce((a2, id) => a2 + (h.states[id].attributes.brightness || 255), 0) / on.length / 2.55) : 0;
         html += `<div class="qrow"><button class="qbig ${on.length ? "on" : ""}" data-q="toggle-all">${ic("mdi:lightbulb-group")} ${on.length ? tx("{n} af {m} tændt", { n: on.length, m: lights.length }) : tx("Lys slukket")}</button></div>
@@ -7101,6 +7213,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
             <label>Test bevægelse</label><input data-g="preview_motion" type="checkbox" ${this._config.preview_motion ? "checked" : ""}>
             <label>Nord</label><div class="grid2"><select data-g="north">${[[0, "Op"], [90, "Højre"], [180, "Ned"], [270, "Venstre"]].map(([v, t]) => `<option value="${v}" ${Number(this._config.north || 0) === v ? "selected" : ""}>${t}</option>`).join("")}</select><span class="hint">Hvor nord vender på tegningen (solen i 3D)</span></div>
             <label>Sol i 3D</label><input data-g="sun" type="checkbox" ${this._config.sun === false ? "" : "checked"}>
+            <label>Målinger</label><div class="grid2"><select data-g="readings">${[["", "Som skilte"], ["color", "Farve på rummet + lille tal"]].map(([v2, t2]) => `<option value="${v2}" ${(this._config.readings || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select><span class="hint">Farve: gulvet bliver blåt (koldt), grønt (20–23°) eller orange (varmt)</span></div>
             <label>Lys på vægge</label><input data-g="light_3d" type="checkbox" ${this._config.light_3d === false ? "" : "checked"}>
             <label>Vægge i 3D</label><select data-g="walls">${[["", "Som nu (halv højde)"], ["full", "Fuld højde"], ["low", "Kun en lav kant"]].map(([v2, t2]) => `<option value="${v2}" ${((this._config.view_3d || {}).walls || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select>
           </div>
@@ -7789,7 +7902,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       return `<div class="panel">
         <h3>${d.type === "label" ? "Måling" : "Enhed"}</h3>
         <label>Entitet</label><input data-d="entity" list="ents" value="${esc(d.entity || "")}">
-        ${d.type === "label" ? "" : `<label>Ikon</label><div class="iconslot"><input data-d="icon" placeholder="mdi:lamp" value="${esc(d.icon || "")}"></div>`}
+        ${d.type === "label" ? `<label>Entitet 2</label><input data-d="entity2" list="ents" placeholder="fx sensor.fugtighed_bad (valgfri)" value="${esc(d.entity2 || "")}">` : `<label>Ikon</label><div class="iconslot"><input data-d="icon" placeholder="mdi:lamp" value="${esc(d.icon || "")}"></div>`}
         <label>Tryk</label><select data-d="tap">
           ${[["auto", "Automatisk"], ["toggle", "Tænd/sluk"], ["more-info", "Vis detaljer"], ["navigate", "Gå til side"], ["none", "Ingen"]]
             .map(([v, t]) => `<option value="${v}" ${tap === v ? "selected" : ""}>${t}</option>`).join("")}
@@ -7940,6 +8053,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     const d = this._config.devices[this._sel.i];
     const v = inp.value.trim();
     if (key === "entity") d.entity = v;
+    if (key === "entity2") v ? (d.entity2 = v) : delete d.entity2;
     if (key === "icon") v ? (d.icon = v) : delete d.icon;
     if (key === "x") d.x = Number(v);
     if (key === "y") d.y = Number(v);
@@ -8173,6 +8287,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "north") Number(inp.value) ? (c.north = Number(inp.value)) : delete c.north;
     if (key === "sun") inp.checked ? delete c.sun : (c.sun = false);
     if (key === "light_3d") inp.checked ? delete c.light_3d : (c.light_3d = false);
+    if (key === "readings") inp.value ? (c.readings = inp.value) : delete c.readings;
     if (key === "walls") {
       const o = { ...(c.view_3d || {}) };
       inp.value ? (o.walls = inp.value) : delete o.walls;
