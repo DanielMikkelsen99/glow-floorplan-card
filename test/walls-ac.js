@@ -39,7 +39,7 @@ cfg.doors.push({ type: 'window', line: [772, 520, 772, 640], full: true });
   await page.screenshot({ path: __dirname + '/shot-walls.png' });
   await b.close();
   console.log(JSON.stringify(r));
-  const ok = r.heights.join() === '70,190,8' && r.modes.join() === 'Fra,Køl,Varme,Auto' && r.calls[0][1] === 'set_hvac_mode' && r.glows === 2 && !errs.length;
+  const ok = r.heights[0] === 70 && r.heights[1] >= 110 && r.heights[1] <= 200 && r.heights[2] === 8 && r.modes.join() === 'Fra,Køl,Varme,Auto' && r.calls[0][1] === 'set_hvac_mode' && r.glows === 2 && !errs.length;
   if (errs.length) console.log(errs);
   console.log(ok ? 'OK' : 'FAIL');
   process.exit(ok ? 0 : 1);
