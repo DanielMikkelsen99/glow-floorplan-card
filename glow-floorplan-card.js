@@ -139,6 +139,10 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Væghøjde i 3D": "Wall height in 3D",
+  "Lav": "Low",
+  "Halv": "Half",
+  "Fuld": "Full",
   "Målinger": "Readings",
   "Som skilte": "As labels",
   "Farve på rummet + lille tal": "Room colour + small number",
@@ -634,9 +638,25 @@ const canGroup = (s) => !!(s && s.entity_id && s.entity_id.startsWith("media_pla
  */
 function wallHeight(c, persp) {
   const o = c.view_3d || {};
-  if (!persp && o.walls === "full") return Number(c.ceiling_height) > 0 ? Number(c.ceiling_height) : 190;
+  if (!persp && o.walls === "full") return fullWallHeight(c);
   if (!persp && o.walls === "low") return 8;
   return Number(o.wall_height) > 0 ? Number(o.wall_height) : 70;
+}
+
+/**
+ * Room height for full-height walls, in plan units: `ceiling_height` when set,
+ * else read off the plan's own scale. A door is about 0.9 m wide and a room
+ * about 2.5 m high, so the doors on the plan say how high the walls should be.
+ */
+function fullWallHeight(c) {
+  if (Number(c.ceiling_height) > 0) return Number(c.ceiling_height);
+  const ws = (c.doors || []).filter((d) => d.type !== "window" && d.type !== "garage" && d.line)
+    .map((d) => Math.hypot(d.line[2] - d.line[0], d.line[3] - d.line[1]))
+    .filter((w) => w > 20 && w < 200)
+    .sort((a, b) => a - b);
+  if (!ws.length) return 165;
+  const med = ws[Math.floor(ws.length / 2)];
+  return Math.max(110, Math.min(200, Math.round(med * 2.7)));
 }
 
 /** Is a thermostat heating right now (its hvac_action, else "heat" below the set point)? */
@@ -2312,6 +2332,8 @@ const STYLES = `
     font: 600 12px/1 Helvetica, Arial, sans-serif; background: var(--secondary-background-color, rgba(127,127,127,0.12));
   }
   .viewbtn span { padding: 5px 9px; border-radius: 999px; color: var(--primary-text-color, #2e3442); }
+  .toolbar .viewbtn.wallbtn { margin-left: 0; cursor: default; }
+  .wallbtn span { cursor: pointer; }
   .viewbtn span.on { background: var(--primary-text-color, #2e3442); color: var(--card-background-color, var(--ha-card-background, #fff)); }
   .floorbar {
     display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; min-width: 0;
@@ -3109,10 +3131,10 @@ class Renderer {
   }
 
   /** Wall pieces along every room edge, with openings and doors cut out and windows marked. */
-  wallSegments() {
+  wallSegments(lintels = false) {
     const cut = [
       ...this.c.openings.map((o) => ({ line: o.line, kind: "gap" })),
-      ...this.c.doors.map((d) => ({ line: d.line, kind: d.type === "window" ? "glass" : "gap" })),
+      ...this.c.doors.map((d) => ({ line: d.line, kind: d.type === "window" ? "glass" : lintels && d.type !== "garage" ? "lintel" : "gap" })),
     ];
     const segs = [];
     const ww = this.c.wall_width || 24;
@@ -3145,7 +3167,7 @@ class Renderer {
           t2 - t1 > 0.001 && segs.push({ a: [ax + dx * t1, ay + dy * t1], b: [ax + dx * t2, ay + dy * t2], kind });
         for (const mk of marks) {
           if (mk.t1 > t) push(t, mk.t1, "wall");
-          if (mk.kind === "glass") push(Math.max(t, mk.t1), mk.t2, "glass");
+          if (mk.kind === "glass" || mk.kind === "lintel") push(Math.max(t, mk.t1), mk.t2, mk.kind);
           t = Math.max(t, mk.t2);
         }
         push(t, 1, "wall");
@@ -3194,7 +3216,8 @@ class Renderer {
               // Fill from the outer face of one wall to the outer face of the other.
               const top = Math.min(A.pos, B.pos) - t / 2;
               const bot = Math.max(A.pos, B.pos) + t / 2;
-              const kind = A.kind === "glass" || B.kind === "glass" ? "glass" : "wall";
+              // A door only goes through when both walls have it (else the wall stays, as before).
+              const kind = A.kind === "glass" || B.kind === "glass" ? "glass" : A.kind === "lintel" && B.kind === "lintel" ? "lintel" : "wall";
               found = { i, j, merged: { pos: (top + bot) / 2, lo, hi, kind, thick: bot - top }, lo, hi };
             }
           }
@@ -3849,7 +3872,10 @@ class Renderer {
       return `<polygon points="${hull(pts).map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
     };
 
-    for (const s of this.wallSegments()) {
+    // Full-height walls: windows and doors stop at a normal height with wall above them.
+    const full = (this.c.view_3d || {}).walls === "full" && !v.persp;
+    const fullH = fullWallHeight(this.c);
+    for (const s of this.wallSegments(full)) {
       if (s.kind === "gap") continue;
       const [ax, ay] = s.a;
       const [bx, by] = s.b;
@@ -3859,12 +3885,21 @@ class Renderer {
       const ny = ((bx - ax) / L) * (th / 2);
       const foot = [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]];
       let svg;
-      if (s.kind === "glass") {
-        // Floor-to-ceiling windows have no sill.
-        const sill = this.fullWindow(s) ? 0 : v.wallH * 0.32;
-        svg = this.prism(foot, 0, sill, wallCol) + this.prism(foot, sill, v.wallH, glassCol, { sideExtra: 'fill-opacity="0.45"', topExtra: 'fill-opacity="0.6"' });
+      if (s.kind === "lintel") {
+        // Above a door: wall from the top of the door frame (about 2.1 m) to the ceiling.
+        const top = Math.min(v.wallH, fullH * 0.84);
+        svg = v.wallH - top > 1 ? this.prism(foot, top, v.wallH, wallCol, { wall: true }) : "";
+        if (!svg) continue;
+      } else if (s.kind === "glass") {
+        // Floor-to-ceiling windows have no sill; with full walls an ordinary window
+        // runs from about 0.9 m to 2.15 m, with wall above it.
+        const fw = this.fullWindow(s);
+        const sill = fw ? 0 : full ? fullH * 0.36 : v.wallH * 0.32;
+        const top = full && !fw ? Math.min(v.wallH, fullH * 0.86) : v.wallH;
+        svg = this.prism(foot, 0, sill, wallCol) + this.prism(foot, sill, top, glassCol, { sideExtra: 'fill-opacity="0.45"', topExtra: 'fill-opacity="0.6"' })
+          + (v.wallH - top > 1 ? this.prism(foot, top, v.wallH, wallCol, { wall: true }) : "");
       } else svg = this.prism(foot, 0, v.wallH, wallCol, { wall: true });
-      cast.push(shadowOf(foot, s.kind === "glass" ? (this.fullWindow(s) ? v.wallH * 0.08 : v.wallH * 0.45) : v.wallH));
+      if (s.kind !== "lintel") cast.push(shadowOf(foot, s.kind === "glass" ? (this.fullWindow(s) ? v.wallH * 0.08 : v.wallH * 0.45) : v.wallH));
       if (sun && s.kind === "glass") sunPatches.push(this.sunPatch(s, th, sun, sd));
       items.push({ d: v.depth((ax + bx) / 2, (ay + by) / 2), foot, z: v.wallH, svg });
     }
@@ -4367,8 +4402,9 @@ class Renderer {
       } else if (d.type === "window" && d.cover) {
         const ci = coverInfo(this.st(d.cover));
         if (ci.closed < 0.01) continue;
-        const zs = d.full ? 0 : v.wallH * 0.32;
-        const zt = v.wallH * 0.92;
+        const fullW = (this.c.view_3d || {}).walls === "full" && !v.persp;
+        const zs = d.full ? 0 : fullW ? fullWallHeight(this.c) * 0.36 : v.wallH * 0.32;
+        const zt = fullW && !d.full ? Math.min(v.wallH, fullWallHeight(this.c) * 0.86) * 0.97 : v.wallH * 0.92;
         const zb = zt - ci.closed * (zt - zs);
         const o = t / 2 + 1.5;
         const q = (z0, z1) => [[x1, y1, z0], [x2, y2, z0], [x2, y2, z1], [x1, y1, z1]].map(([x, y, z]) => v.proj(x + ix * o, y + iy * o, z));
@@ -5452,6 +5488,30 @@ class GlowFloorplanCard extends HTMLElement {
     return this._view;
   }
 
+  /** Wall height in 3D: "low", "" (half) or "full" — the viewer's own pick, else the config's. */
+  _wallMode() {
+    if (this._walls === undefined) {
+      let saved = null;
+      try {
+        saved = window.localStorage.getItem(`glow-floorplan-walls:${location.pathname}`);
+      } catch (e) {
+        /* ignore */
+      }
+      this._walls = saved !== null ? saved : (this._config.view_3d || {}).walls || "";
+    }
+    return ["low", "full"].includes(this._walls) ? this._walls : "";
+  }
+
+  _setWalls(mode) {
+    this._walls = mode;
+    try {
+      window.localStorage.setItem(`glow-floorplan-walls:${location.pathname}`, mode);
+    } catch (e) {
+      /* ignore */
+    }
+    this._render(true);
+  }
+
   _toggleView() {
     this._view = this._currentView() === "3d" ? "2d" : "3d";
     try {
@@ -5508,6 +5568,13 @@ class GlowFloorplanCard extends HTMLElement {
     const view = this._config.view_toggle === false ? (this._config.view === "3d" ? "3d" : "2d") : this._currentView();
     const fi = this._currentFloor();
     this._fv = floorView(this._config, fi);
+    // The wall height picked under the plan (Lav / Halv / Fuld) overrides view_3d.walls.
+    const wm = this._wallMode();
+    if (((this._fv.view_3d || {}).walls || "") !== wm) {
+      const o = { ...(this._fv.view_3d || {}) };
+      wm ? (o.walls = wm) : delete o.walls;
+      this._fv = { ...this._fv, view_3d: o };
+    }
     const is3d = view === "3d";
     const turnable = is3d && (this._config.view_3d || {}).interactive !== false;
     const angle = turnable ? this._turnAngle() : null;
@@ -5526,7 +5593,7 @@ class GlowFloorplanCard extends HTMLElement {
     setLang(this._config, this._hass);
     if (this._turning) return; // redrawn when the gesture ends
     const { r, view, fi, turnable, angle } = this._makeRenderer();
-    let sig = LANG + view + fi + (angle === null ? "" : angle.toFixed(1)) + r.signature();
+    let sig = LANG + view + fi + this._wallMode() + (angle === null ? "" : angle.toFixed(1)) + r.signature();
     if (this._kioskOn()) sig += `|kiosk${this._guest() ? "G" : ""}`;
     if (this._config.floors.length > 1)
       this._config.floors.forEach((_, i) => i !== fi && (sig += new Renderer(floorView(this._config, i), this._hass).signature()));
@@ -5537,8 +5604,11 @@ class GlowFloorplanCard extends HTMLElement {
     const title = this._config.title ? `<h1 class="card-header">${esc(this._config.title)}</h1>` : "";
     const changed = turnable && (angle !== null || (this._zoom && this._zoom.z > 1.01));
     const reset = changed ? `<button class="resetbtn" title="Nulstil drejning og zoom">⟲</button>` : "";
-    const toggle = this._config.view_toggle === false ? "" :
-      `<button class="viewbtn" title="Skift mellem 2D og 3D"><span class="${view === "2d" ? "on" : ""}">2D</span><span class="${view === "3d" ? "on" : ""}">3D</span></button>`;
+    const wm = this._wallMode();
+    const walls = view !== "3d" || this._config.wall_toggle === false ? "" :
+      `<div class="viewbtn wallbtn" title="Væghøjde i 3D">${[["low", "Lav"], ["", "Halv"], ["full", "Fuld"]].map(([k2, t2]) => `<span role="button" data-walls="${k2}" class="${wm === k2 ? "on" : ""}">${t2}</span>`).join("")}</div>`;
+    const toggle = (this._config.view_toggle === false ? "" :
+      `<button class="viewbtn" title="Skift mellem 2D og 3D"><span class="${view === "2d" ? "on" : ""}">2D</span><span class="${view === "3d" ? "on" : ""}">3D</span></button>`) + walls;
     const floors = this._config.floors.length < 2 ? "" :
       `<div class="floorbar" data-nt>${this._config.floors.map((f, i) => {
         const a = i === fi ? { lit: false, motion: false } : this._floorActivity(i);
@@ -5589,8 +5659,9 @@ class GlowFloorplanCard extends HTMLElement {
       localize(this.shadowRoot);
     }
     this.shadowRoot.querySelectorAll(".floorbar button").forEach((b) => b.addEventListener("click", () => this._setFloor(Number(b.dataset.floor))));
-    const btn = this.shadowRoot.querySelector(".viewbtn");
+    const btn = this.shadowRoot.querySelector("button.viewbtn");
     if (btn) btn.addEventListener("click", () => this._toggleView());
+    this.shadowRoot.querySelectorAll(".wallbtn [data-walls]").forEach((sp) => sp.addEventListener("click", () => this._setWalls(sp.dataset.walls)));
     const rb = this.shadowRoot.querySelector(".resetbtn");
     if (rb) rb.addEventListener("click", () => this._resetTurn());
     if (turnable) this._bindTurn(this.shadowRoot.querySelector(".wrap"));
@@ -7215,7 +7286,6 @@ class GlowFloorplanCardEditor extends HTMLElement {
             <label>Sol i 3D</label><input data-g="sun" type="checkbox" ${this._config.sun === false ? "" : "checked"}>
             <label>Målinger</label><div class="grid2"><select data-g="readings">${[["", "Som skilte"], ["color", "Farve på rummet + lille tal"]].map(([v2, t2]) => `<option value="${v2}" ${(this._config.readings || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select><span class="hint">Farve: gulvet bliver blåt (koldt), grønt (20–23°) eller orange (varmt)</span></div>
             <label>Lys på vægge</label><input data-g="light_3d" type="checkbox" ${this._config.light_3d === false ? "" : "checked"}>
-            <label>Vægge i 3D</label><select data-g="walls">${[["", "Som nu (halv højde)"], ["full", "Fuld højde"], ["low", "Kun en lav kant"]].map(([v2, t2]) => `<option value="${v2}" ${((this._config.view_3d || {}).walls || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select>
           </div>
         </details>
         ${this._kioskPanel()}
