@@ -139,6 +139,22 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Havebord m. stole": "Garden table with chairs",
+  "Loungesofa (have)": "Lounge sofa (garden)",
+  "Liggestol": "Sun lounger",
+  "Parasol": "Parasol",
+  "Terrassevarmer": "Patio heater",
+  "Markise": "Awning",
+  "Vanding": "Watering",
+  "Brændeovn": "Wood stove",
+  "Have & terrasse": "Garden & terrace",
+  "Gløder varmt rundt om sig, når den er tændt. Tryk tænder/slukker; hold for detaljer.": "Glows warm around it while it is on. Tap turns it on/off; hold for details.",
+  "Sæt den lange bagkant mod ydersiden af husets væg; dybden er hvor langt den kan køre ud. Den tegnes så langt ude, som markisen er. Tryk kører den ud eller ind; hold for detaljer.": "Put the long back edge against the outside of the house wall; the depth is how far it can go out. It is drawn as far out as the awning is. Tap runs it out or in; hold for details.",
+  "Cirklen er det område, der vandes – træk i den blå prik for at gøre den større. Vandet sprøjter, mens den kører. Tryk tænder/slukker; hold for detaljer.": "The circle is the area that gets watered – drag the blue dot to make it bigger. Water sprays while it runs. Tap turns it on/off; hold for details.",
+  "Brænder over": "Burning above",
+  "°C (for en temperaturføler)": "°C (for a temperature sensor)",
+  "En temperaturføler, en kontakt eller en termostat. Ilden lyser i lågen og varmer gulvet foran, mens den brænder. Forsiden med lågen er den side, der vender ind i rummet.": "A temperature sensor, a switch or a thermostat. The fire glows in the door and warms the floor in front while it burns. The front with the door is the side facing into the room.",
+  "switch.vanding eller valve.have": "switch.watering or valve.garden",
   "Varmekilde": "Heat source",
   "Reguleres, når man holder på rummet. Gulvet lyser varmt, mens den varmer.": "Adjusted by holding the room. The floor glows warm while it heats.",
   "Væghøjde i 3D": "Wall height in 3D",
@@ -1157,6 +1173,17 @@ const FURNITURE = {
   // Christmas lights along the house, up at the eaves; the front (y = h) faces away from the wall.
   xmas_string: { name: "Julelys – lyskæde", w: 220, h: 6, z: 0, xmas: "string" },
   xmas_icicle: { name: "Julelys – istapper", w: 220, h: 8, z: 0, xmas: "icicle" },
+  // Garden and terrace.
+  garden_table: { name: "Havebord m. stole", w: 150, h: 110, z: 55, chairs: true, inset: [18, 18, 18, 18] },
+  garden_lounge: { name: "Loungesofa (have)", w: 190, h: 80, z: 55 },
+  sun_lounger: { name: "Liggestol", w: 60, h: 160, z: 32 },
+  parasol: { name: "Parasol", w: 220, h: 220, z: 190, outdoor: "parasol", fixed: true },
+  // Live pieces: a patio heater (light: switch), an awning (entity: cover), watering (entity: switch/valve),
+  // a wood stove (entity: temperature sensor, switch or climate; burns over `threshold` °C).
+  patio_heater: { name: "Terrassevarmer", w: 40, h: 40, z: 175, outdoor: "heater" },
+  awning: { name: "Markise", w: 300, h: 200, z: 0, outdoor: "awning", fixed: true },
+  sprinkler: { name: "Vanding", w: 180, h: 180, z: 0, outdoor: "sprinkler", fixed: true },
+  wood_stove: { name: "Brændeovn", w: 50, h: 45, z: 90, outdoor: "stove" },
 };
 
 /** Groups for the furniture list in the editor (lamps first, then furniture by room). */
@@ -1166,7 +1193,8 @@ const FURNITURE_GROUPS = [
   ["Soveværelse", ["single_bed", "double_bed", "crib", "nightstand", "dresser", "cabinet"]],
   ["Køkken & spisestue", ["kitchen_counter", "counter", "kitchen_island", "fridge", "bar_stool", "dining_table", "bench"]],
   ["Bad & bryggers", ["toilet", "shower", "shower_cabin", "bathtub", "sink", "washbasin", "washing_machine", "dryer"]],
-  ["Varme & køling", ["radiator", "air_conditioner"]],
+  ["Varme & køling", ["radiator", "air_conditioner", "wood_stove"]],
+  ["Have & terrasse", ["garden_table", "garden_lounge", "sun_lounger", "parasol", "patio_heater", "awning", "sprinkler"]],
   ["Jul", ["xmas_string", "xmas_icicle"]],
   ["Kontor & andet", ["desk", "desk_simple", "office_chair", "stairs", "stairs_down"]],
   ["Ude & biler", ["wall_updown", "wall_lantern", "car_suv", "car_crossover", "car_compact", "car_coupe_suv", "car_sedan", "car_wagon"]],
@@ -1436,10 +1464,20 @@ function furniture3dParts(type, w, h, z, q) {
     if (backAt === "right") add(x1 - 3, y0, x1, y1, 30, 52, "wood");
   };
   switch (type) {
+    case "sun_lounger": {
+      // Low frame on legs, a flat bed and a raised back rest at the head end (y = 0).
+      legs(0, 0, w, h, 16, 3, 3);
+      add(0, h * 0.32, w, h, 16, 21, "wood");
+      add(3, h * 0.34, w - 3, h - 3, 21, 25, "cushion");
+      const n = 4;
+      for (let i = 0; i < n; i++) add(0, (h * 0.32 * i) / n, w, (h * 0.32 * (i + 1)) / n, 16, 21 + (n - i) * 7, i === 0 ? "wood" : "cushion");
+      return P;
+    }
     case "sofa_2":
     case "sofa_3":
+    case "garden_lounge":
     case "armchair": {
-      const seats = type === "sofa_3" ? 3 : type === "sofa_2" ? 2 : 1;
+      const seats = type === "sofa_3" || type === "garden_lounge" ? 3 : type === "sofa_2" ? 2 : 1;
       const a = Math.min(16, w * 0.14);
       const b = h * 0.28;
       add(0, 0, w, b, 4, z, "fabric");
@@ -1492,6 +1530,7 @@ function furniture3dParts(type, w, h, z, q) {
       add(2, h * 0.86, w - 2, h - 2, z * 0.95, z * 1.1, "linen");
       return P;
     }
+    case "garden_table":
     case "dining_table": {
       const c = 18;
       add(c, c, w - c, h - c, z - 4, z, "wood");
@@ -1857,8 +1896,9 @@ function furnitureDrawing(type, w, h, q, part = "all") {
     }
     case "sofa_2":
     case "sofa_3":
+    case "garden_lounge":
     case "armchair": {
-      const seats = type === "sofa_3" ? 3 : type === "sofa_2" ? 2 : 1;
+      const seats = type === "sofa_3" || type === "garden_lounge" ? 3 : type === "sofa_2" ? 2 : 1;
       const a = Math.min(16, w * 0.14);
       out.push(R(0, 0, w, h, q.accent, 10));
       out.push(R(0, 0, w, h * 0.28, q.accent, 8));
@@ -1886,6 +1926,25 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       out.push(R(D * 0.28, y0 + 3, D * 0.72 - 3, left, q.fur, 6));
       break;
     }
+    case "sun_lounger": {
+      out.push(R(0, 0, w, h, q.wood, 4));
+      out.push(R(3, 3, w - 6, h * 0.3, q.fur, 6));
+      out.push(R(3, h * 0.34, w - 6, h * 0.66 - 3, q.fur, 6));
+      for (let i = 1; i < 4; i++) out.push(L(5, h * 0.34 + ((h * 0.66 - 3) * i) / 4, w - 5, h * 0.34 + ((h * 0.66 - 3) * i) / 4, `stroke-opacity="0.4"`));
+      break;
+    }
+    case "parasol": {
+      // Seen from above: an octagonal canopy with ribs to the middle.
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = Math.min(w, h) / 2;
+      const pts = Array.from({ length: 8 }, (_, i) => [cx + r * Math.cos((i * Math.PI) / 4 + Math.PI / 8), cy + r * Math.sin((i * Math.PI) / 4 + Math.PI / 8)]);
+      out.push(`<polygon points="${pts.map((pt) => pt.map((n) => n.toFixed(1)).join(",")).join(" ")}" fill="#efe6d2" fill-opacity="0.9" stroke="${q.line}" stroke-width="1.5"/>`);
+      pts.forEach(([x, y]) => out.push(L(cx, cy, x.toFixed(1), y.toFixed(1), `stroke-opacity="0.45"`)));
+      out.push(C(cx, cy, 4, q.leg));
+      break;
+    }
+    case "garden_table":
     case "dining_table": {
       const c = 18;
       if (part !== "top") {
@@ -2288,8 +2347,12 @@ const STYLES = `
   @keyframes gfp-twk { from { opacity: 1; } to { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { .twk { animation: none; } }
   .heatpulse { animation: gfp-heat 3.2s ease-in-out infinite alternate; }
+  .spray { animation: gfp-spray 1.1s linear infinite; }
+  @keyframes gfp-spray { to { stroke-dashoffset: -18; } }
+  .flame { animation: gfp-flame .7s ease-in-out infinite alternate; }
+  @keyframes gfp-flame { from { opacity: .75; } to { opacity: 1; } }
   @keyframes gfp-heat { from { opacity: .7; } to { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .heatpulse { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .heatpulse, .spray, .flame { animation: none; } }
   .qp .qtemp b small { display: block; font-size: 11px; font-weight: 400; opacity: .65; }
   .qp .qtemp button { font-size: 22px; min-width: 52px; }
   .qp .qheat { color: #ff7a35; }
@@ -2442,7 +2505,7 @@ class Renderer {
       const f = { ...f0 };
       const [w, h, fs] = furnitureSize(f);
       // Rugs lie under the furniture: never moved, never in the way.
-      if (fs.flat || (fs.lamp && fs.lamp !== "floor")) {
+      if (fs.flat || fs.fixed || (fs.lamp && fs.lamp !== "floor")) {
         out.push(f);
         continue;
       }
@@ -2805,6 +2868,12 @@ class Renderer {
         const on = !!(f.light && isOn(this.st(f.light)));
         if (!this.is3d) out.lamps.push(`<g transform="${t}">${this.xmas2d(f, w, h, on)}</g>`);
         if (!this.edit && f.light && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
+        return;
+      }
+      if (fspec.outdoor) {
+        // Live garden pieces, the parasol and the wood stove draw themselves (with their own light).
+        if (!this.is3d) (fspec.outdoor === "parasol" ? out.furniture : out.lamps).push(`<g transform="${t}">${this.outdoor2d(f, w, h, q)}</g>`);
+        if (!this.edit && (f.light || f.entity) && !this.is3d) out.lampHits.push(this.lampHit2d(f, w, h));
         return;
       }
       const L = this.pieceLight(f);
@@ -3943,6 +4012,14 @@ class Renderer {
         items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: v.wallH, svg: this.xmas3d(f, w, h) });
         return;
       }
+      if (spec.outdoor) {
+        const o = this.outdoor3d(f, w, h, q);
+        if (o.shadow) cast.push(shadowOf(o.shadow, o.shadowZ));
+        if (o.svg) items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z: o.z, svg: o.svg });
+        // Canopies (awning, parasol) are above the furniture under them.
+        if (o.over) overhead.push({ d: v.depth(cx, cy), z: o.z, svg: o.over });
+        return;
+      }
       if (spec.lamp) {
         const lp = this.lamp3d(f, w, h, spec, q);
         // Hanging and ceiling lamps cast no shadow of their own on the floor.
@@ -4455,6 +4532,175 @@ class Renderer {
       }
     }
     return items;
+  }
+
+  /* ---------- Garden, terrace and the wood stove ---------- */
+
+  /** Is the piece's own entity active (heater on, sprinkler running, stove burning)? */
+  outdoorOn(f) {
+    const spec = FURNITURE[f.type] || {};
+    const s = this.st(f.light || f.entity);
+    if (!s) return false;
+    if (spec.outdoor === "stove") {
+      // A stove thermometer: burning above the threshold (default 45 °C); a thermostat: while it heats.
+      if (domainOf(f.entity) === "climate") return isHeating(s);
+      const n = parseFloat(s.state);
+      if (!isNaN(n) && s.attributes.unit_of_measurement) return n > (f.threshold === undefined ? 45 : Number(f.threshold));
+    }
+    return isOn(s) || s.state === "open";
+  }
+
+  /** How far out an awning is (0 = in its cassette, 1 = all the way), from its cover. */
+  awningOut(f) {
+    if (!f.entity) return 1;
+    const s = this.st(f.entity);
+    return s ? 1 - coverInfo(s).closed : 0;
+  }
+
+  /** An awning in 3D: up on the wall at the back (y = 0), sloping down as it comes out. */
+  awningGeom(f, w, h) {
+    const v = this.view3d();
+    const zTop = Math.max(40, v.wallH * 0.92);
+    const reach = Math.max(6, h * this.awningOut(f));
+    return { zTop, reach, drop: reach * 0.28 };
+  }
+
+  outdoor2d(f, w, h, q) {
+    const spec = FURNITURE[f.type] || {};
+    const on = this.outdoorOn(f);
+    const u = this.uid;
+    switch (spec.outdoor) {
+      case "parasol":
+        return furnitureDrawing(f.type, w, h, q);
+      case "heater": {
+        const r = Math.min(w, h) / 2;
+        const glow = on ? `<circle class="heatpulse" cx="${w / 2}" cy="${h / 2}" r="${(r * 5.5).toFixed(1)}" fill="#ff6a2b" fill-opacity="0.3" filter="url(#cs-${u})" pointer-events="none"/>` : "";
+        return glow + `<circle cx="${w / 2}" cy="${h / 2}" r="${r}" fill="#c9ced4" stroke="${q.line}" stroke-width="1.5"/>`
+          + `<circle cx="${w / 2}" cy="${h / 2}" r="${(r * 0.35).toFixed(1)}" fill="${on ? "#ff5a1f" : "#8d939a"}" ${on ? 'class="flame"' : ""}/>`;
+      }
+      case "awning": {
+        // Stripes across the canvas, as far out as it reaches; the cassette along the wall.
+        const reach = Math.max(6, h * this.awningOut(f));
+        const n = Math.max(4, Math.round(w / 16));
+        let svg = "";
+        for (let i = 0; i < n; i++) svg += `<rect x="${((w * i) / n).toFixed(1)}" y="0" width="${(w / n + 0.3).toFixed(1)}" height="${reach.toFixed(1)}" fill="${i % 2 ? "#f1ece0" : "#4f7a8f"}" fill-opacity="0.92"/>`;
+        return svg + `<rect x="0" y="0" width="${w}" height="${reach.toFixed(1)}" fill="none" stroke="${q.line}" stroke-width="1.5"/>`
+          + `<rect x="0" y="0" width="${w}" height="6" rx="2" fill="#d5d8dc" stroke="${q.line}" stroke-width="1.2"/>`;
+      }
+      case "sprinkler": {
+        const r = Math.min(w, h) / 2;
+        let svg = "";
+        if (on) {
+          svg += `<circle cx="${w / 2}" cy="${h / 2}" r="${r}" fill="#4fb3ff" fill-opacity="0.16" pointer-events="none"/>`;
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3;
+            svg += `<line class="spray" x1="${w / 2}" y1="${h / 2}" x2="${(w / 2 + r * 0.95 * Math.cos(a)).toFixed(1)}" y2="${(h / 2 + r * 0.95 * Math.sin(a)).toFixed(1)}" stroke="#7cc8ff" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3 6" pointer-events="none"/>`;
+          }
+        } else svg += `<circle cx="${w / 2}" cy="${h / 2}" r="${r}" fill="none" stroke="#4fb3ff" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="4 6" pointer-events="none"/>`;
+        return svg + `<circle cx="${w / 2}" cy="${h / 2}" r="6" fill="#2f3a44" stroke="${q.line}" stroke-width="1.2"/>`;
+      }
+      case "stove": {
+        // Dark body, the glass at the front (y = h) and the flue at the back.
+        const glow = on ? `<ellipse class="heatpulse" cx="${w / 2}" cy="${h + 30}" rx="${(w * 1.6).toFixed(1)}" ry="${(w * 1.1).toFixed(1)}" fill="#ff7a2b" fill-opacity="0.3" filter="url(#cs-${u})" pointer-events="none"/>` : "";
+        return glow + `<rect x="0" y="0" width="${w}" height="${h}" rx="4" fill="#2e3034" stroke="${q.line}" stroke-width="1.5"/>`
+          + `<circle cx="${w / 2}" cy="${(h * 0.32).toFixed(1)}" r="${(Math.min(w, h) * 0.18).toFixed(1)}" fill="#45484e"/>`
+          + `<rect x="${w * 0.15}" y="${h - 7}" width="${w * 0.7}" height="5" rx="2" fill="${on ? "#ff8a2a" : "#4a4e55"}" ${on ? 'class="flame"' : ""}/>`;
+      }
+    }
+    return "";
+  }
+
+  /** 3D: { svg, z, shadow, shadowZ } for the outdoor pieces and the stove. */
+  outdoor3d(f, w, h, q) {
+    const v = this.view3d();
+    const spec = FURNITURE[f.type] || {};
+    const on = this.outdoorOn(f);
+    const W = (lx, ly) => furnitureLocalToWorld(f, w, h, lx, ly);
+    const box = (x0, y0, x1, y1, z0, z1, col) => this.prism([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([lx, ly]) => W(lx, ly)), z0, z1, col);
+    const poly = (pts, extra) => `<polygon points="${pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" ${extra}/>`;
+    const ring = (cx, cy, r, zz, n = 16) => Array.from({ length: n }, (_, i) => v.proj(...W(cx + r * Math.cos((i / n) * 2 * Math.PI), cy + r * Math.sin((i / n) * 2 * Math.PI)), zz));
+    const metal = { top: "#d4d8dd", side: "#b3b9c0", side2: "#949aa2", edge: "none" };
+    const dark = { top: "#3a3d42", side: "#2b2d31", side2: "#1f2124", edge: "none" };
+    const u = this.uid;
+    const cx = w / 2;
+    const cy = h / 2;
+    // The 2D view's camera hangs low: tall pieces are kept to about the wall height there.
+    const z = v.persp ? Math.min(spec.z, v.wallH * 1.2) : spec.z;
+    switch (spec.outdoor) {
+      case "parasol": {
+        // A pole and a shallow octagonal canopy, light from above.
+        const svg = box(cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5, 0, z, metal);
+        const r = Math.min(w, h) / 2;
+        const rim = Array.from({ length: 8 }, (_, i) => W(cx + r * Math.cos((i * Math.PI) / 4 + Math.PI / 8), cy + r * Math.sin((i * Math.PI) / 4 + Math.PI / 8)));
+        const apex = v.proj(...W(cx, cy), z + 18);
+        const tri = rim.map((pt, i) => {
+          const nx = rim[(i + 1) % 8];
+          const mid = [(pt[0] + nx[0]) / 2, (pt[1] + nx[1]) / 2];
+          return { d: v.depth(...mid), svg: poly([v.proj(...pt, z - 8), v.proj(...nx, z - 8), apex], `fill="${i % 2 ? "#efe6d2" : "#e4d9c1"}" stroke="#c9bb9c" stroke-width="0.8"`) };
+        });
+        const over = `<g opacity="0.88">${tri.sort((a, b) => a.d - b.d).map((t2) => t2.svg).join("")}</g>`;
+        return { svg, over, z: z + 18, shadow: rim, shadowZ: z * 0.25 };
+      }
+      case "heater": {
+        let svg = "";
+        if (on) svg += poly(ring(cx, cy, Math.min(w, h) * 2.6, 0, 24), `class="heatpulse" fill="#ff6a2b" fill-opacity="0.28" filter="url(#cs-${u})" pointer-events="none"`);
+        svg += box(cx - w * 0.32, cy - h * 0.32, cx + w * 0.32, cy + h * 0.32, 0, 6, dark);
+        svg += box(cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5, 6, z - 30, metal);
+        // The burner glows red under the hood while it is on.
+        svg += box(cx - 6, cy - 6, cx + 6, cy + 6, z - 30, z - 12, on ? { top: "#ff8a3d", side: "#ff5a1f", side2: "#e0451a", edge: "none" } : dark);
+        svg += poly(ring(cx, cy, Math.min(w, h) / 2, z - 10), `fill="${metal.side}" stroke="${metal.side2}" stroke-width="0.8"`);
+        svg += poly(ring(cx, cy, Math.min(w, h) / 2 - 3, z - 6), `fill="${metal.top}"`);
+        return { svg, z, shadow: furnitureCorners(f, w, h), shadowZ: z * 0.2 };
+      }
+      case "awning": {
+        const a = this.awningGeom(f, w, h);
+        const n = Math.max(4, Math.round(w / 16));
+        let svg = "";
+        for (let i = 0; i < n; i++) {
+          const x0 = (w * i) / n;
+          const x1 = (w * (i + 1)) / n;
+          const col = i % 2 ? "#f1ece0" : "#4f7a8f";
+          svg += poly([v.proj(...W(x0, 0), a.zTop), v.proj(...W(x1, 0), a.zTop), v.proj(...W(x1, a.reach), a.zTop - a.drop), v.proj(...W(x0, a.reach), a.zTop - a.drop)], `fill="${col}"`);
+          // The valance hanging from the front edge.
+          if (a.reach > 10) svg += poly([v.proj(...W(x0, a.reach), a.zTop - a.drop), v.proj(...W(x1, a.reach), a.zTop - a.drop), v.proj(...W(x1, a.reach), a.zTop - a.drop - 8), v.proj(...W(x0, a.reach), a.zTop - a.drop - 8)], `fill="${col}" fill-opacity="0.9"`);
+        }
+        svg += box(0, 0, w, 5, a.zTop - 5, a.zTop + 2, metal);
+        const shade = [W(0, 0), W(w, 0), W(w, a.reach), W(0, a.reach)];
+        return { svg: "", over: `<g opacity="0.85">${svg}</g>`, z: a.zTop + 2, shadow: a.reach > 10 ? shade : null, shadowZ: a.zTop * 0.25 };
+      }
+      case "sprinkler": {
+        const r = Math.min(w, h) / 2;
+        let svg = "";
+        if (on) {
+          svg += poly(ring(cx, cy, r, 0, 28), `fill="#4fb3ff" fill-opacity="0.16" pointer-events="none"`);
+          for (let i = 0; i < 6; i++) {
+            const ang = (i * Math.PI) / 3;
+            const pts = [];
+            for (let k = 0; k <= 10; k++) {
+              const t2 = k / 10;
+              pts.push(v.proj(...W(cx + r * 0.95 * t2 * Math.cos(ang), cy + r * 0.95 * t2 * Math.sin(ang)), 6 + 34 * t2 * (1 - t2) * 1.6));
+            }
+            svg += `<polyline class="spray" points="${pts.map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#7cc8ff" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 6" pointer-events="none"/>`;
+          }
+        } else svg += poly(ring(cx, cy, r, 0, 28), `fill="none" stroke="#4fb3ff" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="4 6" pointer-events="none"`);
+        svg += box(cx - 3, cy - 3, cx + 3, cy + 3, 0, 6, dark);
+        return { svg, z: 6 };
+      }
+      case "stove": {
+        let svg = "";
+        if (on) svg += poly(ring(cx, h + 26, w * 1.3, 0, 24), `class="heatpulse" fill="#ff7a2b" fill-opacity="0.3" filter="url(#cs-${u})" pointer-events="none"`);
+        const body = z * 0.72;
+        svg += box(0, 0, w, h, 0, body, dark);
+        // Flue from the top to the ceiling (or a short stub with low walls).
+        const flueTop = v.wallH > body + 10 ? v.wallH : body + 18;
+        svg += box(cx - 6, h * 0.25 - 6, cx + 6, h * 0.25 + 6, body, flueTop, dark);
+        // The glass door at the front: fire while it burns.
+        const g = [[w * 0.18, h + 0.6, 10], [w * 0.82, h + 0.6, 10], [w * 0.82, h + 0.6, body * 0.75], [w * 0.18, h + 0.6, body * 0.75]].map(([lx, ly, zz]) => v.proj(...W(lx, ly), zz));
+        svg += poly(g, on ? `fill="#ff8a2a" class="flame"` : `fill="#4a4e55"`);
+        return { svg, z: flueTop, shadow: furnitureCorners(f, w, h), shadowZ: body };
+      }
+    }
+    return { svg: "", z: 0 };
   }
 
   /* ---------- Christmas lights ---------- */
@@ -5248,7 +5494,7 @@ class Renderer {
     let out = "";
     this.c.furniture.forEach((f, i) => {
       const [w, h, spec] = furnitureSize(f);
-      if (!f.light && !(spec.car && (f.entity || f.charging)) && !(spec.climate && f.entity) && !(spec.xmas && f.light)) return;
+      if (!f.light && !(spec.car && (f.entity || f.charging)) && !(spec.climate && f.entity) && !(spec.xmas && f.light) && !(spec.outdoor && f.entity)) return;
       if (spec.flat) return;
       const pts = [];
       if (isLampPiece(f)) {
@@ -5256,6 +5502,15 @@ class Renderer {
           const R = Math.max(14, hd.r + 6);
           for (const z of [hd.z0, hd.z1]) this.circ(hd.x, hd.y, R, 10).forEach(([x, y]) => pts.push(v.proj(x, y, z)));
         }
+      } else if (spec.outdoor === "awning") {
+        // The canvas, from the wall out to where it reaches now.
+        const a = this.awningGeom(f, w, h);
+        [[0, 0], [w, 0], [w, a.reach], [0, a.reach]].forEach(([lx, ly]) => {
+          const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
+          pts.push(v.proj(x, y, a.zTop + 4), v.proj(x, y, a.zTop - a.drop - 10));
+        });
+      } else if (spec.outdoor === "sprinkler") {
+        furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(v.proj(x, y, 0), v.proj(x, y, 10)));
       } else if (spec.xmas) {
         // The lights hang up at the eaves: a generous band around them there.
         const zTop = v.wallH * 0.97;
@@ -5915,7 +6170,7 @@ class GlowFloorplanCard extends HTMLElement {
       if (!this._allowed(ent)) return bindPress(el, () => this._locked(), () => this._locked());
       const cfg = {
         entity: ent,
-        tap_action: f.tap_action || (f.light ? defaultTap(f.light) : { action: "more-info" }),
+        tap_action: f.tap_action || (f.light ? defaultTap(f.light) : ["awning", "sprinkler"].includes((FURNITURE[f.type] || {}).outdoor) ? { action: "toggle" } : { action: "more-info" }),
         hold_action: f.hold_action || { action: "more-info" },
         double_tap_action: f.double_tap_action,
       };
@@ -8045,6 +8300,24 @@ class GlowFloorplanCardEditor extends HTMLElement {
           if (spec.climate) {
             return `<label>Termostat</label><input data-f="entity" list="climate-ents" placeholder="${spec.ac ? "climate.aircondition" : "climate.radiator_stue"}" value="${esc(f.entity || "")}">
               <div class="hint" style="grid-column:1/-1">${spec.ac ? "Blæser blå luft, når den køler (rød, når den varmer)." : "Radiatoren gløder varmt, når den varmer."} Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.</div>`;
+          }
+          if (spec.outdoor === "parasol") return "";
+          if (spec.outdoor === "heater") {
+            return `<label>Kontakt</label><input data-f="light" list="light-ents" placeholder="switch.terrassevarmer" value="${esc(f.light || "")}">
+              <div class="hint" style="grid-column:1/-1">Gløder varmt rundt om sig, når den er tændt. Tryk tænder/slukker; hold for detaljer.</div>`;
+          }
+          if (spec.outdoor === "awning") {
+            return `<label>Markise</label><input data-f="entity" list="cover-ents" placeholder="cover.markise" value="${esc(f.entity || "")}">
+              <div class="hint" style="grid-column:1/-1">Sæt den lange bagkant mod ydersiden af husets væg; dybden er hvor langt den kan køre ud. Den tegnes så langt ude, som markisen er. Tryk kører den ud eller ind; hold for detaljer.</div>`;
+          }
+          if (spec.outdoor === "sprinkler") {
+            return `<label>Vanding</label><input data-f="entity" list="ents" placeholder="switch.vanding eller valve.have" value="${esc(f.entity || "")}">
+              <div class="hint" style="grid-column:1/-1">Cirklen er det område, der vandes – træk i den blå prik for at gøre den større. Vandet sprøjter, mens den kører. Tryk tænder/slukker; hold for detaljer.</div>`;
+          }
+          if (spec.outdoor === "stove") {
+            return `<label>Enhed</label><input data-f="entity" list="ents" placeholder="sensor.braendeovn_temperatur" value="${esc(f.entity || "")}">
+              <label>Brænder over</label><div class="grid2"><input data-f="threshold" type="number" step="5" placeholder="45" value="${f.threshold === undefined ? "" : f.threshold}"><span class="hint">°C (for en temperaturføler)</span></div>
+              <div class="hint" style="grid-column:1/-1">En temperaturføler, en kontakt eller en termostat. Ilden lyser i lågen og varmer gulvet foran, mens den brænder. Forsiden med lågen er den side, der vender ind i rummet.</div>`;
           }
           const lamp = !!spec.lamp || f.type === "nightstand";
           const sides = f.light_sides || "auto";
