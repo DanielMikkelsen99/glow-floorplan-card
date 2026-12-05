@@ -7156,11 +7156,18 @@ class GlowFloorplanCardEditor extends HTMLElement {
 
   _renderPanel() {
     const wrap = this.shadowRoot.querySelector(".panelwrap");
-    if (!wrap) return;
-    setLang(this._config, this._hass);
-    wrap.innerHTML = this._panel();
-    localize(wrap);
-    this._wirePanel();
+    // Replacing a focused field can fire its change again, which would redraw
+    // the panel while it is being replaced: that inner redraw is not needed.
+    if (!wrap || this._panelBusy) return;
+    this._panelBusy = true;
+    try {
+      setLang(this._config, this._hass);
+      wrap.innerHTML = this._panel();
+      localize(wrap);
+      this._wirePanel();
+    } finally {
+      this._panelBusy = false;
+    }
   }
 
   /** Make Home Assistant load its own editor pickers (ha-icon-picker etc.). */
