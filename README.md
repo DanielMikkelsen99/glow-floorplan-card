@@ -33,6 +33,7 @@ A floor plan card for Home Assistant where every room **glows in the real colour
 - **Turn and zoom.** Drag sideways to turn the house, pinch (or Ctrl + scroll) to zoom, twist with two fingers. A vertical swipe still scrolls the page.
 - **2D and 3D** with real furniture, doors and windows, stairs, floors and materials.
 - **Several floors** and one plan shared across dashboards.
+- **Timeline.** Scroll back through the last 24 hours: replay the home on the plan, read what happened, see where people moved and where the robot drove.
 - **One JavaScript file**, no helper sensors, no build step.
 
 ![Glow Floorplan Card: 2D and 3D, by day and at night](https://raw.githubusercontent.com/DanielMikkelsen99/glow-floorplan-card/main/images/preview-1.10.png)
@@ -337,6 +338,20 @@ With the [Glow Vacuum Map](https://github.com/DanielMikkelsen99/glow-vacuum-map)
   # track: sensor.robot_map_position   # optional: pick the sensor yourself, or false to switch off
   # calibration:                       # optional: exact point pairs [robot_x_mm, robot_y_mm, plan_x, plan_y]
   #   points: [[2160, 1613, 428, 760], [660, 2213, 483, 624]]
+```
+
+### Timeline: the last 24 hours
+
+The clock button above the plan opens a slider over the last 24 hours. Drag it (or press play) and the plan shows the home as it was at that moment: lights, doors, motion, robots and appliances. The end of the slider is live again. Nothing to set up: the card reads Home Assistant's own history for the entities already on the plan, and only when the timeline is opened.
+
+- **Events:** a list of what happened (lights on and off, doors and windows opened, robots, appliances, doorbell, devices that went unavailable), newest first, with small marks on the slider. Tap one to jump there.
+- **Heat map:** each room is coloured by how often its motion sensors went on in the last 24 hours.
+- **Robot routes:** where the robots drove, one line per run, with its start time. This needs positions in the history: from the position sensor's `runs` attribute (`[{start, end, points: [[x, y, t], ...]}]`, times in Unix seconds), or from recorded `x`/`y` attributes. The button only appears when there is a route to show.
+
+The timeline is never shown in the card editor or to guests in the kiosk. To remove it:
+
+```yaml
+timeline: false
 ```
 
 ### Floors
