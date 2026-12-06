@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.24.0";
+const VERSION = "1.25.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -313,6 +313,21 @@ const EN = {
   "Titel": "Title",
   "Størrelse": "Size",
   "Tema": "Theme",
+  "Tidslinje": "Timeline",
+  "Afspil": "Play",
+  "Tidslinjen viser de sidste 24 timer under plantegningen": "The timeline shows the last 24 hours under the plan",
+  "Varmekort": "Heat map",
+  "Robotspor": "Robot routes",
+  "Nu": "Now",
+  "i går": "yesterday",
+  "Luk tidslinje": "Close timeline",
+  "Henter historik …": "Loading history …",
+  "Kunne ikke hente historik": "Couldn't load history",
+  "Ingen hændelser de sidste 24 timer": "No events in the last 24 hours",
+  "Ingen bevægelsessensorer på denne etage": "No motion sensors on this floor",
+  "Ingen robotture de sidste 24 timer": "No robot runs in the last 24 hours",
+  "blev utilgængelig": "became unavailable",
+  "ringede": "rang",
   "Auto (sol)": "Auto (sun)",
   "Dag": "Day",
   "Nat": "Night",
@@ -2481,6 +2496,7 @@ const STYLES = `
   .gtoast ha-icon { --mdc-icon-size: 18px; }
   @media (max-aspect-ratio: 1/1) {
     .kiosk { flex-direction: column; }
+    ha-card.tlcard.tlkiosk { right: 24px; bottom: auto; top: 90px; }
     .kiosk .kside { width: auto; padding: 0 20px 18px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; max-height: 42vh; }
     .kiosk .kside .ksec, .kiosk .kside .kscenes, .kiosk .kside .kgrow { grid-column: 1 / -1; }
     .kiosk .kscenes { grid-template-columns: repeat(4, 1fr); }
@@ -2580,6 +2596,50 @@ const STYLES = `
   .trail { stroke-dasharray: 2 10; animation: gfp-trail 1.2s linear infinite; }
   @keyframes gfp-trail { to { stroke-dashoffset: -24; } }
   .warn { padding: 12px 16px; color: var(--error-color, #db4437); }
+  .gfp-body { display: contents; }
+  .tlbtn { border: 1px solid var(--divider-color, rgba(127,127,127,0.35)); border-radius: 999px; cursor: pointer; width: 32px; height: 32px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; color: var(--primary-text-color, #2e3442);
+    background: var(--secondary-background-color, rgba(127,127,127,0.12)); --mdc-icon-size: 18px; }
+  .tlbtn.on { background: var(--primary-text-color, #2e3442); color: var(--card-background-color, var(--ha-card-background, #fff)); }
+  .toolbar .tlbtn:first-child, .toolbar .floorbar + .tlbtn { margin-left: auto; }
+  .toolbar .tlbtn + .viewbtn, .toolbar .tlbtn + .resetbtn { margin-left: 0; }
+  .tlov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .tlchip { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+    font: 700 12px/1 Helvetica, Arial, sans-serif; color: #fff; padding: 4px 7px; border-radius: 999px;
+    background: rgba(30,36,52,.72); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .tlchip.route { background: var(--c, #7f77dd); font-weight: 600; font-size: 11px; }
+  .tlnote { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); pointer-events: none; font: 600 12px/1.3 Helvetica, Arial, sans-serif;
+    color: #fff; background: rgba(30,36,52,.72); padding: 6px 10px; border-radius: 10px; }
+  ha-card.tlcard { display: block; margin-top: 8px; padding: 10px 12px 8px; font: 13px/1.35 var(--paper-font-body1_-_font-family, Roboto, Helvetica, Arial, sans-serif); }
+  ha-card.tlcard.tlkiosk { position: fixed; left: 24px; right: 340px; bottom: 18px; z-index: 9; margin: 0; }
+  ha-card.tlcard.tlkiosk .tllist { max-height: 130px; }
+  .tlhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tlhead button { font: inherit; cursor: pointer; color: var(--primary-text-color, #2e3442); }
+  .tlplay, .tlx { border: 0; width: 34px; height: 34px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--secondary-background-color, rgba(127,127,127,0.12)); --mdc-icon-size: 20px; }
+  .tlx { margin-left: auto; background: none; }
+  .tlnow { font-weight: 700; font-size: 15px; min-width: 64px; font-variant-numeric: tabular-nums; }
+  .tlcard.past .tlnow { color: var(--primary-color, #03a9f4); }
+  .tlmodes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--divider-color, rgba(127,127,127,0.35));
+    background: var(--secondary-background-color, rgba(127,127,127,0.12)); }
+  .tlmodes button { border: 0; background: none; border-radius: 999px; padding: 5px 9px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 15px; }
+  .tlmodes button.on { background: var(--primary-text-color, #2e3442); color: var(--card-background-color, var(--ha-card-background, #fff)); }
+  .tltrack { position: relative; margin-top: 8px; }
+  .tlticks { position: relative; height: 8px; margin: 0 8px; }
+  .tlticks i { position: absolute; top: 0; width: 2px; height: 8px; margin-left: -1px; border-radius: 1px; background: var(--secondary-text-color, #8a8f9a); opacity: .6; }
+  .tlticks i.w { background: #e0a020; opacity: 1; }
+  .tlrange { width: 100%; margin: 2px 0 0; accent-color: var(--primary-color, #03a9f4); }
+  .tlaxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--secondary-text-color, #8a8f9a); margin-top: -2px; }
+  .tllist { max-height: 210px; overflow-y: auto; margin-top: 6px; border-top: 1px solid var(--divider-color, rgba(127,127,127,0.25)); }
+  .tlev { display: flex; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,0.15));
+    background: none; font: inherit; color: var(--primary-text-color, #2e3442); padding: 7px 4px; cursor: pointer; }
+  .tlev:hover { background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
+  .tlev.cur { background: color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent); }
+  .tlev .tlt { color: var(--secondary-text-color, #8a8f9a); min-width: 72px; font-variant-numeric: tabular-nums; }
+  .tlev .tln { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tlev .tls { color: var(--secondary-text-color, #8a8f9a); white-space: nowrap; }
+  .tlev.w .tls { color: #c98a00; }
+  .tlempty { padding: 12px 4px; color: var(--secondary-text-color, #8a8f9a); }
   .outer { position: relative; }
   /* Floor tabs and the 2D/3D switch sit in their own row above the plan, never over it. */
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 10px 4px; }
@@ -2741,17 +2801,8 @@ class Renderer {
     const s = id && this.st(id);
     if (!s || s.attributes.x == null || s.attributes.y == null) return null;
     const a = s.attributes;
-    const key = [id, a.map_version, JSON.stringify(d.room_map || {}), JSON.stringify(d.calibration || null),
-      this.c.rooms.map((r) => r.name + r.points.length + (r.points[0] || []).join()).join("|")].join("#");
-    let cal = TRACK_CACHE.get(key);
-    if (!cal) {
-      const pts = d.calibration && Array.isArray(d.calibration.points) ? d.calibration.points : null;
-      cal = pts && pts.length >= 2
-        ? { ok: true, ...fitSimilarity(pts.map((p) => [p[0], p[1]]), pts.map((p) => [p[2], p[3]])) }
-        : calibrateRooms(a.rooms, this.c.rooms, d.room_map || {});
-      TRACK_CACHE.set(key, cal);
-    }
-    if (!cal || !cal.ok) return null;
+    const cal = this.calFor(d, id, a);
+    if (!cal) return null;
     const [x, y] = cal.apply([Number(a.x), Number(a.y)]);
     // Not on this floor: the point falls well outside every room.
     const near = this.c.rooms.some((r) => {
@@ -2762,6 +2813,29 @@ class Renderer {
     if (!near) return null;
     const trail = d.trail === false || !a.moving ? [] : (a.path_tail || []).map((p) => cal.apply(p));
     return { x, y, trail, moving: !!a.moving };
+  }
+
+  /** Points in the robot's map units → plan units (null without a calibration). */
+  calibrate(d, pts) {
+    const id = this.trackSource(d);
+    const s = id && this.st(id);
+    const cal = s && this.calFor(d, id, s.attributes || {});
+    return cal ? pts.map((p) => cal.apply(p)) : null;
+  }
+
+  /** The fit from the robot's map to this floor (cached), or null. */
+  calFor(d, id, a) {
+    const key = [id, a.map_version, JSON.stringify(d.room_map || {}), JSON.stringify(d.calibration || null),
+      this.c.rooms.map((r) => r.name + r.points.length + (r.points[0] || []).join()).join("|")].join("#");
+    let cal = TRACK_CACHE.get(key);
+    if (!cal) {
+      const pts = d.calibration && Array.isArray(d.calibration.points) ? d.calibration.points : null;
+      cal = pts && pts.length >= 2
+        ? { ok: true, ...fitSimilarity(pts.map((p) => [p[0], p[1]]), pts.map((p) => [p[2], p[3]])) }
+        : calibrateRooms(a.rooms, this.c.rooms, d.room_map || {});
+      TRACK_CACHE.set(key, cal);
+    }
+    return cal && cal.ok ? cal : null;
   }
 
   /** Where a device is drawn: its live position when tracked, else where it was placed. */
@@ -5761,7 +5835,12 @@ class Renderer {
   }
 
   /** A compact signature of the states the card depends on, to skip needless re-renders. */
-  signature() {
+  /** The real entities this floor is drawn from (also read by the timeline). */
+  entityIds() {
+    return [...this.sigIds()].filter((id) => !id.startsWith("~"));
+  }
+
+  sigIds() {
     const ids = new Set(["sun.sun"]);
     this.c.furniture.forEach((f) => {
       if (f.entity) ids.add(f.entity);
@@ -5793,6 +5872,11 @@ class Renderer {
       if (r.heating) ids.add(r.heating);
     });
     this.c.doors.forEach((d) => [d.sensor, d.entity, d.cover].forEach((e) => e && ids.add(e)));
+    return ids;
+  }
+
+  signature() {
+    const ids = this.sigIds();
     let sig = "";
     for (const id of ids) {
       const s = this.st(id);
@@ -5979,6 +6063,7 @@ class GlowFloorplanCard extends HTMLElement {
   disconnectedCallback() {
     this._kioskStop();
     this._closeQuick();
+    if (this._tl) this._tlStop();
   }
 
   getCardSize() {
@@ -6074,7 +6159,8 @@ class GlowFloorplanCard extends HTMLElement {
   /** Light on / motion on per floor, for the little dots on the floor buttons. */
   _floorActivity(i) {
     const f = this._config.floors[i];
-    const st = (id) => this._hass.states[id];
+    const vh = this._viewHass();
+    const st = (id) => vh.states[id];
     const lit = f.devices.some((d) => (d.glow === undefined ? domainOf(d.entity) === "light" : d.glow) && isOn(st(d.entity)))
       || f.furniture.some((p) => p.light && isOn(st(p.light)));
     const motion = f.rooms.some((r) => r.motion.some((m) => isOn(st(m))));
@@ -6100,10 +6186,10 @@ class GlowFloorplanCard extends HTMLElement {
     const persp = !is3d && this._config.perspective_2d !== false;
     let ropts = { uid: this._uid, is3d: is3d || persp, persp };
     if (angle !== null) {
-      const base = new Renderer(this._fv, this._hass, { is3d }).view3d().vb;
+      const base = new Renderer(this._fv, this._viewHass(), { is3d }).view3d().vb;
       ropts = { ...ropts, angle, aspect: base[2] / base[3] };
     }
-    return { r: new Renderer(this._fv, this._hass, ropts), view, fi, turnable, angle };
+    return { r: new Renderer(this._fv, this._viewHass(), ropts), view, fi, turnable, angle };
   }
 
   _render(force) {
@@ -6114,7 +6200,10 @@ class GlowFloorplanCard extends HTMLElement {
     let sig = LANG + view + fi + this._wallMode() + (angle === null ? "" : angle.toFixed(1)) + r.signature();
     if (this._kioskOn()) sig += `|kiosk${this._guest() ? "G" : ""}`;
     if (this._config.floors.length > 1)
-      this._config.floors.forEach((_, i) => i !== fi && (sig += new Renderer(floorView(this._config, i), this._hass).signature()));
+      this._config.floors.forEach((_, i) => i !== fi && (sig += new Renderer(floorView(this._config, i), this._viewHass()).signature()));
+    if (this._tl && !this._tlAllowed()) this._tlClose(true);
+    if (this._tl) sig += `|tl${this._tl.mode}${this._tl.loading ? "L" : ""}${this._tl.t === null ? "" : "P"}`;
+    if (this._tlAllowed()) sig += "|tlb";
     if (!force && sig === this._sig) return;
     this._sig = sig;
     const fr = r.frame();
@@ -6134,11 +6223,13 @@ class GlowFloorplanCard extends HTMLElement {
         return `<button data-floor="${i}" class="${i === fi ? "on" : ""}">${esc(f.name)}${dot}</button>`;
       }).join("")}</div>`;
     const kiosk = this._kioskOn();
+    const tlb = this._tlButton();
     const plan = (bar, style) => `<div class="outer">
           ${bar ? `<div class="toolbar">${bar}</div>` : ""}
           <div class="wrap${turnable ? " turn" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
             <div class="zoom" style="${this._zoomCss(turnable)}">
               ${r.svg()}
+              ${this._tlOverlay(r, fr)}
               <div class="layer">${r.devicesHtml()}</div>
             </div>
             ${r.compassHtml()}
@@ -6149,7 +6240,7 @@ class GlowFloorplanCard extends HTMLElement {
       const [rw, rh] = String(fr.ratio).split("/").map(Number);
       const guestCfg = this._config.guest_entity && this._config.guest_pin_hash;
       const guest = this._guest();
-      this.shadowRoot.innerHTML = `<style>${STYLES}</style>
+      this._body().innerHTML = `<style>${STYLES}</style>
         <div class="kiosk">
           <div class="kmain">
             <div class="khead">
@@ -6159,23 +6250,26 @@ class GlowFloorplanCard extends HTMLElement {
               ${floors}
               ${guestCfg ? `<button class="klock ${guest ? "on" : ""}" title="Gæstetilstand"><ha-icon icon="${guest ? "mdi:account-lock" : "mdi:account-lock-open-outline"}"></ha-icon></button>` : ""}
             </div>
-            <div class="kplan"><ha-card>${err}${plan(reset + toggle, `;width:min(100cqw, calc(100cqh * ${(rw / rh).toFixed(4)}))`)}</ha-card></div>
+            <div class="kplan"><ha-card>${err}${plan(tlb + reset + toggle, `;width:min(100cqw, calc(100cqh * ${(rw / rh).toFixed(4)}))`)}</ha-card></div>
           </div>
           <div class="kside"></div>
         </div>`;
-      localize(this.shadowRoot);
+      localize(this._body());
       this._kSideSig = "";
       this._kioskStart();
       this._renderKioskSide();
       this._kioskClock();
     } else {
       if (this._kiosk) this._kioskStop();
-      this.shadowRoot.innerHTML = `<style>${STYLES}</style>
+      this._body().innerHTML = `<style>${STYLES}</style>
       <ha-card>${title}${err}
-        ${plan(floors || toggle || reset ? `${floors}${reset}${toggle}` : "")}
+        ${plan(floors || toggle || reset || tlb ? `${floors}${tlb}${reset}${toggle}` : "")}
       </ha-card>`;
-      localize(this.shadowRoot);
+      localize(this._body());
     }
+    const tb = this.shadowRoot.querySelector(".tlbtn");
+    if (tb) tb.addEventListener("click", () => (this._tl ? this._tlClose() : this._tlOpen()));
+    if (this._tl && this._tlEl) this._tlEl.classList.toggle("tlkiosk", kiosk);
     this.shadowRoot.querySelectorAll(".floorbar button").forEach((b) => b.addEventListener("click", () => this._setFloor(Number(b.dataset.floor))));
     const btn = this.shadowRoot.querySelector("button.viewbtn");
     if (btn) btn.addEventListener("click", () => this._toggleView());
@@ -6186,6 +6280,18 @@ class GlowFloorplanCard extends HTMLElement {
     this._bind();
     if (kiosk) this._bindKiosk();
     if (this._qp) this._renderQuick();
+  }
+
+  /** The redrawn part of the card; the timeline panel next to it stays put. */
+  _body() {
+    if (!this._bodyEl || this._bodyEl.parentNode !== this.shadowRoot) {
+      this.shadowRoot.innerHTML = "";
+      this._bodyEl = document.createElement("div");
+      this._bodyEl.className = "gfp-body";
+      this.shadowRoot.appendChild(this._bodyEl);
+      if (this._tlEl) this.shadowRoot.appendChild(this._tlEl);
+    }
+    return this._bodyEl;
   }
 
   /* ---------- Turn and zoom in 3D ---------- */
@@ -7058,6 +7164,7 @@ class GlowFloorplanCard extends HTMLElement {
   _kioskReset() {
     this._kReset = true;
     this._closeQuick();
+    this._tlClose(true);
     this._vacSel = null;
     const pin = this.shadowRoot.querySelector(".kpin");
     if (pin) pin.remove();
@@ -7833,6 +7940,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
             <label>Sol i 3D</label><input data-g="sun" type="checkbox" ${this._config.sun === false ? "" : "checked"}>
             <label>Målinger</label><div class="grid2"><select data-g="readings">${[["", "Som skilte"], ["color", "Farve på rummet + lille tal"]].map(([v2, t2]) => `<option value="${v2}" ${(this._config.readings || "") === v2 ? "selected" : ""}>${t2}</option>`).join("")}</select><span class="hint">Farve: gulvet bliver blåt (koldt), grønt (20–23°) eller orange (varmt)</span></div>
             <label>Lys på vægge</label><input data-g="light_3d" type="checkbox" ${this._config.light_3d === false ? "" : "checked"}>
+            <label>Tidslinje</label><div class="grid2"><input data-g="timeline" type="checkbox" ${this._config.timeline === false ? "" : "checked"}><span class="hint">Tidslinjen viser de sidste 24 timer under plantegningen</span></div>
           </div>
         </details>
         ${this._kioskPanel()}
@@ -8939,6 +9047,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "north") Number(inp.value) ? (c.north = Number(inp.value)) : delete c.north;
     if (key === "sun") inp.checked ? delete c.sun : (c.sun = false);
     if (key === "light_3d") inp.checked ? delete c.light_3d : (c.light_3d = false);
+    if (key === "timeline") inp.checked ? delete c.timeline : (c.timeline = false);
     if (key === "readings") inp.value ? (c.readings = inp.value) : delete c.readings;
     if (key === "walls") {
       const o = { ...(c.view_3d || {}) };
@@ -9148,6 +9257,418 @@ class GlowFloorplanCardEditor extends HTMLElement {
 }
 
 /* ------------------------------------------------------------------ */
+/* Timeline: the last 24 hours on the plan                              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A small clock button under the plan opens a slider over the last 24 hours.
+ * The plan then draws the home as it was at the chosen moment, from Home
+ * Assistant's own history (no setup: only entities already on the plan are
+ * read, and only when the timeline is opened). Two overlays: a heat map of
+ * motion per room and the robots' routes. `timeline: false` removes it.
+ */
+const TL_HOURS = 24;
+const TL_PLAY_MS = 24000; // a full day plays in about 24 seconds
+const TL_EVENT_DOMAINS = ["light", "switch", "vacuum", "lawn_mower", "lock", "cover", "input_boolean", "media_player", "climate", "fan", "event", "alarm_control_panel"];
+const TL_OPEN_CLASSES = ["door", "window", "garage_door", "opening", "moisture", "smoke", "gas", "carbon_monoxide"];
+const TL_ROUTE_COLORS = ["#7f77dd", "#1d9e75", "#d85a30", "#378add", "#d4537e"];
+
+/** History rows from the websocket (compressed or not) as [{t, s, a, lc}], oldest first. */
+function tlRows(raw) {
+  let a = {};
+  return (raw || [])
+    .map((r) => {
+      const lu = r.lu !== undefined ? r.lu * 1000 : Date.parse(r.last_updated);
+      const lc = r.lc !== undefined ? r.lc * 1000 : r.last_changed ? Date.parse(r.last_changed) : lu;
+      if (r.a || r.attributes) a = r.a || r.attributes;
+      return { t: lu, lc, s: r.s !== undefined ? r.s : r.state, a };
+    })
+    .filter((r) => !isNaN(r.t))
+    .sort((x, y) => x.t - y.t);
+}
+
+/** The last row at or before t (the first one when t is before all of them). */
+function tlAt(rows, t) {
+  if (!rows || !rows.length) return null;
+  let lo = 0;
+  let hi = rows.length - 1;
+  if (rows[0].t > t) return rows[0];
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    rows[mid].t <= t ? (lo = mid) : (hi = mid - 1);
+  }
+  return rows[lo];
+}
+
+/** Robot runs from a position sensor: its own `runs` attribute, else recorded x/y. [{start, end, pts: [[x, y, t]]}] */
+function tlRuns(live, rows) {
+  const own = live && live.attributes && Array.isArray(live.attributes.runs) ? live.attributes.runs : null;
+  if (own) {
+    return own
+      .map((r) => ({
+        start: Number(r.start) * 1000,
+        end: r.end ? Number(r.end) * 1000 : Date.now(),
+        pts: (r.points || []).filter((p) => p.length >= 2).map((p) => [Number(p[0]), Number(p[1]), p[2] !== undefined ? Number(p[2]) * 1000 : null]),
+      }))
+      .filter((r) => r.pts.length);
+  }
+  const runs = [];
+  let cur = null;
+  for (const r of rows || []) {
+    const a = r.a || {};
+    const ok = a.x != null && a.y != null && a.moving;
+    if (!ok) {
+      cur = null;
+      continue;
+    }
+    if (!cur || r.t - cur.end > 10 * 60000) runs.push((cur = { start: r.t, end: r.t, pts: [] }));
+    cur.pts.push([Number(a.x), Number(a.y), r.t]);
+    cur.end = r.t;
+  }
+  // Points without their own times are spread evenly over the run.
+  for (const run of runs) {
+    const n = run.pts.length;
+    run.pts.forEach((p, i) => p[2] === null && (p[2] = run.start + ((run.end - run.start) * i) / Math.max(1, n - 1)));
+  }
+  return runs.filter((r) => r.pts.length > 1);
+}
+
+/** Where a run was at time t, and the bit of route just behind it. */
+function tlRunAt(run, t) {
+  const p = run.pts;
+  let i = 0;
+  while (i < p.length - 1 && p[i + 1][2] <= t) i++;
+  const a = p[i];
+  const b = p[Math.min(i + 1, p.length - 1)];
+  const k = b[2] > a[2] ? Math.max(0, Math.min(1, (t - a[2]) / (b[2] - a[2]))) : 0;
+  return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, tail: p.slice(Math.max(0, i - 30), i + 1).map((q) => [q[0], q[1]]) };
+}
+
+function tlTime(ms) {
+  const d = new Date(ms);
+  const hm = d.toLocaleTimeString(LANG === "da" ? "da-DK" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? hm : `${tx("i går")} ${hm}`;
+}
+
+const TimelineMixin = {
+  /** On unless `timeline: false`; never in the card editor or for guests in the kiosk. */
+  _tlAllowed() {
+    return !!this._config && this._config.timeline !== false && !this._inEditor() && !this._guest();
+  },
+
+  /** The states the plan is drawn from: live, or as they were at the chosen moment. */
+  _viewHass() {
+    const tl = this._tl;
+    if (!tl || !tl.open || tl.t === null || !tl.rows) return this._hass;
+    if (tl.memo && tl.memo.t === tl.t && tl.memo.live === this._hass.states) return tl.memo.hass;
+    tl.memo = { t: tl.t, live: this._hass.states, hass: { ...this._hass, states: this._tlStates(tl.t) } };
+    return tl.memo.hass;
+  },
+
+  _tlStates(t) {
+    const tl = this._tl;
+    const live = this._hass.states;
+    const out = { ...live };
+    for (const [id, rows] of tl.rows) {
+      const r = tlAt(rows, t);
+      if (!r || tl.runs.has(id)) continue;
+      const base = live[id] || { entity_id: id, attributes: {} };
+      out[id] = { ...base, state: r.s, attributes: r.a && Object.keys(r.a).length ? r.a : base.attributes, last_changed: new Date(r.lc).toISOString(), last_updated: new Date(r.t).toISOString() };
+    }
+    // Robots: the live sensor (for its map and rooms) with the position of that moment.
+    for (const [id, runs] of tl.runs) {
+      const base = live[id];
+      if (!base) continue;
+      const run = runs.find((r) => t >= r.start && t <= r.end + 60000);
+      const a = { ...base.attributes, moving: false, path_tail: [] };
+      if (run) Object.assign(a, (({ x, y, tail }) => ({ x, y, path_tail: tail, moving: true }))(tlRunAt(run, t)));
+      else if (Array.isArray(a.charger)) [a.x, a.y] = a.charger;
+      out[id] = { ...base, attributes: a };
+    }
+    return out;
+  },
+
+  /** Every entity the plan draws, on all floors, plus the sun (day or night). */
+  _tlEntities() {
+    const ids = new Set(["sun.sun"]);
+    const trackers = new Set();
+    this._config.floors.forEach((_, i) => {
+      const r = new Renderer(floorView(this._config, i), this._hass);
+      r.entityIds().forEach((id) => ids.add(id));
+      r.c.devices.forEach((d) => {
+        const t = r.trackSource(d);
+        if (t) trackers.add(t);
+        doorbellEvents(this._hass, d).forEach((id) => ids.add(id));
+      });
+    });
+    trackers.forEach((id) => ids.delete(id));
+    return { ids: [...ids].filter((id) => this._hass.states[id]), trackers: [...trackers] };
+  },
+
+  async _tlOpen() {
+    if (this._tl && this._tl.open) return;
+    const end = Date.now();
+    this._tl = { open: true, loading: true, t: null, end, start: end - TL_HOURS * 3600000, mode: "", rows: null, runs: new Map(), events: [], error: "" };
+    this._tlPanel();
+    this._sig = "";
+    this._render(true);
+    const tl = this._tl;
+    try {
+      const { ids, trackers } = this._tlEntities();
+      const ask = (entity_ids, significant) =>
+        entity_ids.length
+          ? this._hass.callWS({
+              type: "history/history_during_period",
+              start_time: new Date(tl.start).toISOString(),
+              end_time: new Date(tl.end).toISOString(),
+              entity_ids,
+              minimal_response: false,
+              no_attributes: false,
+              significant_changes_only: significant,
+            })
+          : Promise.resolve({});
+      const [main, track] = await Promise.all([ask(ids, true), ask(trackers.filter((id) => !(this._hass.states[id].attributes || {}).runs), false)]);
+      if (this._tl !== tl) return;
+      tl.rows = new Map(Object.entries(main || {}).map(([id, raw]) => [id, tlRows(raw)]));
+      for (const id of trackers) {
+        const runs = tlRuns(this._hass.states[id], tlRows((track || {})[id])).filter((r) => r.end >= tl.start);
+        if (runs.length) tl.runs.set(id, runs);
+      }
+      tl.events = this._tlEvents();
+    } catch (e) {
+      if (this._tl !== tl) return;
+      tl.error = tx("Kunne ikke hente historik");
+      tl.rows = new Map();
+    }
+    tl.loading = false;
+    this._tlPanel();
+    this._sig = "";
+    this._render(true);
+  },
+
+  _tlClose(quiet) {
+    if (!this._tl) return;
+    clearInterval(this._tl.timer);
+    this._tl = null;
+    if (this._tlEl) this._tlEl.remove();
+    this._tlEl = null;
+    if (!quiet) {
+      this._sig = "";
+      this._render(true);
+    }
+  },
+
+  /** What happened, newest first: lights, doors, robots, appliances … (not every motion blip). */
+  _tlEvents() {
+    const tl = this._tl;
+    const ev = [];
+    const fmt = (s, state) => {
+      try {
+        if (this._hass.formatEntityState) return this._hass.formatEntityState({ ...s, state }, state);
+      } catch (e) {
+        /* older Home Assistant */
+      }
+      return state;
+    };
+    for (const [id, rows] of tl.rows) {
+      const live = this._hass.states[id];
+      if (!live) continue;
+      const dom = domainOf(id);
+      const dc = (live.attributes || {}).device_class;
+      const isEvent = dom === "event";
+      if (!TL_EVENT_DOMAINS.includes(dom) && !(dom === "binary_sensor" && TL_OPEN_CLASSES.includes(dc))) continue;
+      const name = (live.attributes || {}).friendly_name || id;
+      for (let i = 1; i < rows.length; i++) {
+        const prev = rows[i - 1].s;
+        const s = rows[i].s;
+        if (s === prev || rows[i].t < tl.start) continue;
+        if (s === "unavailable" || s === "unknown") {
+          if (s === "unavailable" && !isEvent) ev.push({ t: rows[i].t, id, name, text: tx("blev utilgængelig"), warn: true });
+          continue;
+        }
+        if (prev === "unavailable" || prev === "unknown") {
+          if (isEvent) continue;
+        }
+        if (dom === "binary_sensor" && s !== "on") continue;
+        ev.push({ t: rows[i].t, id, name, text: isEvent ? tx("ringede") : fmt(live, s), warn: s === "error" || (dom === "binary_sensor" && dc !== "door" && dc !== "window" && dc !== "garage_door" && dc !== "opening") });
+      }
+    }
+    return ev.sort((a, b) => b.t - a.t).slice(0, 200);
+  },
+
+  /** Motion per room on this floor: how many times each room's sensors went on. */
+  _tlHeat(fv) {
+    const tl = this._tl;
+    return fv.rooms.map((room) => {
+      let n = 0;
+      (room.motion || []).forEach((m) => {
+        const rows = tl.rows.get(m) || [];
+        for (let i = 1; i < rows.length; i++) if (rows[i].s === "on" && rows[i - 1].s !== "on" && rows[i].t >= tl.start) n++;
+      });
+      return { room, n, has: (room.motion || []).length > 0 };
+    });
+  },
+
+  /** The heat map or the robot routes, drawn over the plan (both in 2D and 3D). */
+  _tlOverlay(r, fr) {
+    const tl = this._tl;
+    if (!tl || !tl.open || !tl.rows || !tl.mode) return "";
+    const pt = (x, y) => fr.pos(x, y).map((n) => n.toFixed(2)).join(",");
+    const chip = (x, y, html, cls = "", style = "") => {
+      const [px, py] = fr.pos(x, y);
+      return `<div class="tlchip ${cls}" style="left:${px.toFixed(2)}%;top:${py.toFixed(2)}%;${style}">${html}</div>`;
+    };
+    let svg = "";
+    let chips = "";
+    if (tl.mode === "heat") {
+      const heat = this._tlHeat(this._fv);
+      const max = Math.max(1, ...heat.map((h) => h.n));
+      heat.forEach(({ room, n, has }) => {
+        if (!has || room.points.length < 3) return;
+        const k = n / max;
+        svg += `<polygon points="${room.points.map((p) => pt(p[0], p[1])).join(" ")}" fill="rgb(${Math.round(60 + 195 * k)},${Math.round(170 - 90 * k)},${Math.round(120 - 80 * k)})" fill-opacity="${(0.12 + 0.4 * k).toFixed(2)}" stroke="none"/>`;
+        const c = polyCentroid(room.points);
+        chips += chip(c[0], c[1], `${n}×`);
+      });
+      if (!heat.some((h) => h.has)) chips += `<div class="tlnote">${tx("Ingen bevægelsessensorer på denne etage")}</div>`;
+    }
+    if (tl.mode === "route") {
+      let k = 0;
+      r.c.devices.forEach((d) => {
+        const id = r.trackSource(d);
+        const runs = id && tl.runs.get(id);
+        if (!runs) return;
+        runs.forEach((run) => {
+          const pts = r.calibrate(d, run.pts.map((p) => [p[0], p[1]]));
+          if (!pts || pts.length < 2) return;
+          const col = TL_ROUTE_COLORS[k++ % TL_ROUTE_COLORS.length];
+          svg += `<polyline points="${pts.map((p) => pt(p[0], p[1])).join(" ")}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity=".85" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+          chips += chip(pts[0][0], pts[0][1], tlTime(run.start), "route", `--c:${col}`);
+        });
+      });
+      if (!k) chips += `<div class="tlnote">${tx("Ingen robotture de sidste 24 timer")}</div>`;
+    }
+    return `<svg class="tlov" viewBox="0 0 100 100" preserveAspectRatio="none">${svg}</svg>${chips}`;
+  },
+
+  _tlButton() {
+    if (!this._tlAllowed()) return "";
+    const on = this._tl && this._tl.open;
+    return `<button class="tlbtn${on ? " on" : ""}" title="Tidslinje" aria-label="Tidslinje"><ha-icon icon="mdi:history"></ha-icon></button>`;
+  },
+
+  /** The panel under the plan. It is kept between redraws, so dragging the slider is never cut off. */
+  _tlPanel() {
+    const tl = this._tl;
+    if (!tl) return;
+    if (!this._tlEl) {
+      this._tlEl = document.createElement("ha-card");
+      this._tlEl.className = "tlcard";
+    }
+    this._tlEl.classList.toggle("tlkiosk", this._kioskOn());
+    if (!this._tlEl.isConnected) this.shadowRoot.appendChild(this._tlEl);
+    const span = tl.end - tl.start;
+    const robots = tl.runs.size > 0;
+    const modes = [["", "Afspil", "mdi:play-circle-outline"], ["heat", "Varmekort", "mdi:fire"]].concat(robots ? [["route", "Robotspor", "mdi:robot-vacuum"]] : []);
+    const ticks = tl.events.map((e) => `<i style="left:${(((e.t - tl.start) / span) * 100).toFixed(2)}%"${e.warn ? ' class="w"' : ""}></i>`).join("");
+    const list = tl.loading
+      ? `<div class="tlempty">${tx("Henter historik …")}</div>`
+      : tl.error
+        ? `<div class="tlempty">${esc(tl.error)}</div>`
+        : tl.events.length
+          ? tl.events.map((e, i) => `<button class="tlev${e.warn ? " w" : ""}" data-i="${i}"><span class="tlt">${tlTime(e.t)}</span><span class="tln" data-nt>${esc(e.name)}</span><span class="tls" data-nt>${esc(e.text)}</span></button>`).join("")
+          : `<div class="tlempty">${tx("Ingen hændelser de sidste 24 timer")}</div>`;
+    this._tlEl.innerHTML = `
+      <div class="tlhead">
+        <button class="tlplay" aria-label="${tx("Afspil")}"><ha-icon icon="${tl.timer ? "mdi:pause" : "mdi:play"}"></ha-icon></button>
+        <span class="tlnow"></span>
+        <div class="tlmodes">${modes.map(([k, t, ic]) => `<button data-m="${k}" class="${tl.mode === k ? "on" : ""}"><ha-icon icon="${ic}"></ha-icon>${tx(t)}</button>`).join("")}</div>
+        <button class="tlx" aria-label="${tx("Luk tidslinje")}"><ha-icon icon="mdi:close"></ha-icon></button>
+      </div>
+      <div class="tltrack"><div class="tlticks">${ticks}</div>
+        <input class="tlrange" type="range" min="0" max="1000" step="1" value="${tl.t === null ? 1000 : Math.round(((tl.t - tl.start) / span) * 1000)}" ${tl.loading ? "disabled" : ""}></div>
+      <div class="tlaxis"><span>${tlTime(tl.start)}</span><span>${tx("Nu")}</span></div>
+      <div class="tllist">${list}</div>`;
+    const el = this._tlEl;
+    const range = el.querySelector(".tlrange");
+    range.addEventListener("input", () => {
+      this._tlStop();
+      this._tlSeek(tl.start + (Number(range.value) / 1000) * span);
+    });
+    el.querySelector(".tlplay").addEventListener("click", () => (tl.timer ? this._tlStop() : this._tlPlay()));
+    el.querySelector(".tlx").addEventListener("click", () => this._tlClose());
+    el.querySelectorAll(".tlmodes button").forEach((b) =>
+      b.addEventListener("click", () => {
+        tl.mode = b.dataset.m;
+        el.querySelectorAll(".tlmodes button").forEach((x) => x.classList.toggle("on", x === b));
+        this._sig = "";
+        this._render(true);
+      }),
+    );
+    el.querySelectorAll(".tlev").forEach((b) =>
+      b.addEventListener("click", () => {
+        this._tlStop();
+        this._tlSeek(tl.events[Number(b.dataset.i)].t + 1000);
+      }),
+    );
+    this._tlTick();
+  },
+
+  /** Moves the plan to a moment (the end of the slider is live again). */
+  _tlSeek(t) {
+    const tl = this._tl;
+    if (!tl || tl.loading) return;
+    tl.t = t >= tl.end - 60000 ? null : Math.max(tl.start, t);
+    this._render(false);
+    this._tlTick();
+  },
+
+  /** The time label, the slider and the highlighted event follow the chosen moment. */
+  _tlTick() {
+    const tl = this._tl;
+    const el = this._tlEl;
+    if (!tl || !el) return;
+    const span = tl.end - tl.start;
+    el.querySelector(".tlnow").textContent = tl.t === null ? tx("Nu") : tlTime(tl.t);
+    el.classList.toggle("past", tl.t !== null);
+    const range = el.querySelector(".tlrange");
+    if (range && this.shadowRoot.activeElement !== range) range.value = tl.t === null ? 1000 : Math.round(((tl.t - tl.start) / span) * 1000);
+    const at = tl.t === null ? Infinity : tl.t;
+    let cur = -1;
+    tl.events.forEach((e, i) => cur < 0 && e.t <= at && (cur = i));
+    el.querySelectorAll(".tlev").forEach((b) => b.classList.toggle("cur", Number(b.dataset.i) === cur && tl.t !== null));
+  },
+
+  _tlPlay() {
+    const tl = this._tl;
+    if (!tl || tl.loading || tl.timer) return;
+    const span = tl.end - tl.start;
+    if (tl.t === null) tl.t = tl.start;
+    tl.timer = setInterval(() => {
+      const next = (tl.t === null ? tl.end : tl.t) + span / (TL_PLAY_MS / 100);
+      if (next >= tl.end) {
+        this._tlStop();
+        this._tlSeek(tl.end);
+        return;
+      }
+      this._tlSeek(next);
+    }, 100);
+    const ic = this._tlEl && this._tlEl.querySelector(".tlplay ha-icon");
+    if (ic) ic.setAttribute("icon", "mdi:pause");
+  },
+
+  _tlStop() {
+    const tl = this._tl;
+    if (!tl || !tl.timer) return;
+    clearInterval(tl.timer);
+    tl.timer = null;
+    const ic = this._tlEl && this._tlEl.querySelector(".tlplay ha-icon");
+    if (ic) ic.setAttribute("icon", "mdi:play");
+  },
+};
+Object.assign(GlowFloorplanCard.prototype, TimelineMixin);
+
+/* ------------------------------------------------------------------ */
 /* Registration                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -9168,4 +9689,4 @@ if (!window.customCards.some((c) => c.type === CARD_TAG)) {
 console.info(`%c GLOW-FLOORPLAN-CARD %c v${VERSION} `, "color:#fff;background:#f5a623;font-weight:700", "color:#f5a623;background:#2e3442");
 
 // Exported for tests (no effect in Home Assistant).
-if (typeof window !== "undefined") window.__glowFloorplan = { Renderer, normalizeConfig, kelvinToRgb, pointInPolygon, findCard, calibrateRooms, canonRoom, fitSimilarity, VERSION };
+if (typeof window !== "undefined") window.__glowFloorplan = { Renderer, tlRows, tlAt, tlRuns, normalizeConfig, kelvinToRgb, pointInPolygon, findCard, calibrateRooms, canonRoom, fitSimilarity, VERSION };

@@ -274,6 +274,16 @@ Hedder et rum noget helt andet i Xiaomi-appen, kan det rettes med `room_map`:
 
 `trail: false` slår sporet fra, og `track: false` slår live-positionen fra.
 
+### Tidslinje: de sidste 24 timer
+
+Ur-knappen over plantegningen åbner en skyder over de sidste 24 timer. Træk i den (eller tryk afspil), så viser plantegningen huset, som det så ud på det tidspunkt: lys, døre, bevægelse, robotter og hvidevarer. Yderst til højre er live igen. Der skal ikke sættes noget op: kortet læser Home Assistants egen historik for de enheder, der allerede er på plantegningen, og kun når tidslinjen åbnes.
+
+- **Hændelser:** en liste over hvad der er sket (lys tændt og slukket, døre og vinduer åbnet, robotter, hvidevarer, dørklokke, enheder der blev utilgængelige), nyeste først. Tryk på en for at hoppe dertil.
+- **Varmekort:** rummene farves efter, hvor tit bevægelsessensorerne har slået til.
+- **Robotspor:** hvor robotterne har kørt, én streg pr. tur. Kræver positioner i historikken (positions-sensorens `runs`-attribut eller optagede `x`/`y`); knappen vises kun, når der er et spor.
+
+Tidslinjen vises ikke i editoren eller for gæster i kioskvisning. Slås fra med `timeline: false` eller under *Kortindstillinger* i editoren.
+
 ---
 
 ## 6. Opdatering
