@@ -139,6 +139,19 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Skraldespand – sort låg": "Wheelie bin – black lid",
+  "Skraldespand – grønt låg": "Wheelie bin – green lid",
+  "Skraldespand – blåt låg": "Wheelie bin – blue lid",
+  "Farligt affald – rød boks": "Hazardous waste – red box",
+  "Sort spand": "Black bin",
+  "Grøn spand": "Green bin",
+  "Blå spand": "Blue bin",
+  "Rød boks": "Red box",
+  "Affald": "Waste",
+  "Tømning": "Pickup",
+  "{name} tømmes i dag": "{name} is emptied today",
+  "{name} skal ud i aften": "{name} goes out tonight",
+  "En sensor med antal dage til næste tømning (eller datoen). Spanden lyser fra kl. 17 dagen før til kl. 12 på tømmedagen og står i kioskens \"Lige nu\". Hjul og hængsel er bagpå.": "A sensor with the number of days to the next pickup (or its date). The bin lights up from 17:00 the day before until 12:00 on the day and shows in the kiosk's \"Right now\". Wheels and hinge are at the back.",
   "Restid": "Time left",
   "Findes selv, hvis maskinen melder den": "Found automatically if the appliance reports it",
   "Havebord m. stole": "Garden table with chairs",
@@ -786,6 +799,26 @@ function applianceRemaining(hass, d) {
   return { id, min: min === null ? null : Math.ceil(min), frac: frac === null ? 0 : frac };
 }
 
+/** Whole days from today to a pickup: from a number of days, a date, a timestamp or a calendar's next event. */
+function pickupDays(s) {
+  if (!s || ["unknown", "unavailable", ""].includes(s.state)) return null;
+  const n = Number(s.state);
+  if (s.state !== "" && !isNaN(n) && !/^\d{4}-/.test(s.state)) return Math.round(n);
+  const raw = domainOf(s.entity_id || "") === "calendar" ? s.attributes.start_time : s.state;
+  const t = raw ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00` : String(raw).replace(" ", "T")) : null;
+  if (!t || isNaN(t)) return null;
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((day(t) - day(new Date())) / 86400000);
+}
+
+/** Should the bin go out now? From 17:00 the day before the pickup until 12:00 on the day. */
+function binDue(s, now = new Date()) {
+  const d = pickupDays(s);
+  if (d === null) return false;
+  const h = now.getHours();
+  return (d === 1 && h >= 17) || (d === 0 && h < 12);
+}
+
 /** Is this state a temperature (device class or a degree unit)? */
 function isTempState(s) {
   return !!s && (s.attributes.device_class === "temperature" || /°/.test(s.attributes.unit_of_measurement || ""));
@@ -1265,6 +1298,12 @@ const FURNITURE = {
   awning: { name: "Markise", w: 300, h: 200, z: 0, outdoor: "awning", fixed: true },
   sprinkler: { name: "Vanding", w: 180, h: 180, z: 0, outdoor: "sprinkler", fixed: true },
   wood_stove: { name: "Brændeovn", w: 50, h: 45, z: 90, outdoor: "stove" },
+  // Waste bins (entity: days to the next pickup, or its date): they light up from 17:00 the day
+  // before until 12:00 on the day. The back (y = 0) has the hinge and the wheels.
+  bin_black: { name: "Skraldespand – sort låg", w: 48, h: 60, z: 90, outdoor: "bin", lid: "#2b2d31", short: "Sort spand" },
+  bin_green: { name: "Skraldespand – grønt låg", w: 48, h: 60, z: 90, outdoor: "bin", lid: "#2f8f4e", short: "Grøn spand" },
+  bin_blue: { name: "Skraldespand – blåt låg", w: 48, h: 60, z: 90, outdoor: "bin", lid: "#2f6fb8", short: "Blå spand" },
+  bin_red: { name: "Farligt affald – rød boks", w: 34, h: 26, z: 26, outdoor: "bin", lid: "#d63a2f", box: true, short: "Rød boks" },
 };
 
 /** Groups for the furniture list in the editor (lamps first, then furniture by room). */
@@ -1276,6 +1315,7 @@ const FURNITURE_GROUPS = [
   ["Bad & bryggers", ["toilet", "shower", "shower_cabin", "bathtub", "sink", "washbasin", "washing_machine", "dryer"]],
   ["Varme & køling", ["radiator", "air_conditioner", "wood_stove"]],
   ["Have & terrasse", ["garden_table", "garden_lounge", "sun_lounger", "parasol", "patio_heater", "awning", "sprinkler"]],
+  ["Affald", ["bin_black", "bin_green", "bin_blue", "bin_red"]],
   ["Jul", ["xmas_string", "xmas_icicle"]],
   ["Kontor & andet", ["desk", "desk_simple", "office_chair", "stairs", "stairs_down"]],
   ["Ude & biler", ["wall_updown", "wall_lantern", "car_suv", "car_crossover", "car_compact", "car_coupe_suv", "car_sedan", "car_wagon"]],
@@ -4636,6 +4676,7 @@ class Renderer {
     const spec = FURNITURE[f.type] || {};
     const s = this.st(f.light || f.entity);
     if (!s) return false;
+    if (spec.outdoor === "bin") return binDue(s);
     if (spec.outdoor === "stove") {
       // A stove thermometer: burning above the threshold (default 45 °C); a thermostat: while it heats.
       if (domainOf(f.entity) === "climate") return isHeating(s);
@@ -4693,6 +4734,15 @@ class Renderer {
           }
         } else svg += `<circle cx="${w / 2}" cy="${h / 2}" r="${r}" fill="none" stroke="#4fb3ff" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="4 6" pointer-events="none"/>`;
         return svg + `<circle cx="${w / 2}" cy="${h / 2}" r="6" fill="#2f3a44" stroke="${q.line}" stroke-width="1.2"/>`;
+      }
+      case "bin": {
+        // The lid from above (hinge and wheels at the back, y = 0); an amber glow when it should go out.
+        const glow = on ? `<circle class="pulse" cx="${w / 2}" cy="${h / 2}" r="${(Math.max(w, h) * 0.95).toFixed(1)}" fill="#ffb020" fill-opacity="0.45" pointer-events="none"/><circle class="ring" cx="${w / 2}" cy="${h / 2}" r="${(Math.max(w, h) * 1.25).toFixed(1)}" fill="none" stroke="#ffb020" stroke-width="3" pointer-events="none"/>` : "";
+        if (spec.box) return glow + `<rect x="0" y="0" width="${w}" height="${h}" rx="3" fill="${spec.lid}" stroke="${q.line}" stroke-width="1.5"/><rect x="${w * 0.3}" y="${h * 0.42}" width="${w * 0.4}" height="${h * 0.16}" rx="2" fill="#000" fill-opacity="0.25"/>`;
+        return glow + `<rect x="2" y="0" width="${w - 4}" height="${h}" rx="4" fill="#3a3d42" stroke="${q.line}" stroke-width="1.5"/>`
+          + `<rect x="0" y="${h * 0.12}" width="${w}" height="${h * 0.88}" rx="5" fill="${spec.lid}" stroke="${q.line}" stroke-width="1.5"/>`
+          + `<rect x="${w * 0.2}" y="${h - 6}" width="${w * 0.6}" height="4" rx="2" fill="#000" fill-opacity="0.3"/>`
+          + `<rect x="1" y="0" width="7" height="${h * 0.12}" rx="2" fill="#1b1c1f"/><rect x="${w - 8}" y="0" width="7" height="${h * 0.12}" rx="2" fill="#1b1c1f"/>`;
       }
       case "stove": {
         // Dark body, the glass at the front (y = h) and the flue at the back.
@@ -4780,6 +4830,24 @@ class Renderer {
         } else svg += poly(ring(cx, cy, r, 0, 28), `fill="none" stroke="#4fb3ff" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="4 6" pointer-events="none"`);
         svg += box(cx - 3, cy - 3, cx + 3, cy + 3, 0, 6, dark);
         return { svg, z: 6 };
+      }
+      case "bin": {
+        let svg = "";
+        if (on) svg += poly(ring(cx, cy, Math.max(w, h) * 1.1, 0, 24), `class="pulse" fill="#ffb020" fill-opacity="0.45" pointer-events="none"`);
+        const lidCol = (c0) => {
+          const m = /^#(..)(..)(..)$/.exec(c0);
+          const sh = (k) => "#" + m.slice(1).map((x) => Math.round(parseInt(x, 16) * k).toString(16).padStart(2, "0")).join("");
+          return { top: c0, side: sh(0.85), side2: sh(0.7), edge: "none" };
+        };
+        if (spec.box) {
+          svg += box(0, 0, w, h, 0, z - 4, lidCol(spec.lid)) + box(-1, -1, w + 1, h + 1, z - 4, z, lidCol(spec.lid));
+          return { svg, z, shadow: furnitureCorners(f, w, h), shadowZ: z };
+        }
+        // Wheels at the back, the body, and the lid in the bin's colour on top.
+        svg += box(1, 0, 8, 10, 0, 10, { top: "#1b1c1f", side: "#25262a", side2: "#141518", edge: "none" }) + box(w - 8, 0, w - 1, 10, 0, 10, { top: "#1b1c1f", side: "#25262a", side2: "#141518", edge: "none" });
+        svg += box(3, 2, w - 3, h - 2, 3, z - 6, dark);
+        svg += box(1, 0, w - 1, h, z - 6, z, lidCol(spec.lid));
+        return { svg, z, shadow: furnitureCorners(f, w, h), shadowZ: z };
       }
       case "stove": {
         let svg = "";
@@ -5637,6 +5705,8 @@ class Renderer {
     const ids = new Set(["sun.sun"]);
     this.c.furniture.forEach((f) => {
       if (f.entity) ids.add(f.entity);
+      // Bins light up at set times of day, not only when their sensor changes.
+      if ((FURNITURE[f.type] || {}).outdoor === "bin" && f.entity) ids.add(`~bin${f.entity}${binDue(this.st(f.entity))}`);
       if (f.light) ids.add(f.light);
       if (f.charging) ids.add(f.charging);
       if ((FURNITURE[f.type] || {}).car) {
@@ -6961,6 +7031,11 @@ class GlowFloorplanCard extends HTMLElement {
     const robots = [];
     const media = [];
     for (const f of c.floors) {
+      for (const p2 of f.furniture) {
+        const bs = FURNITURE[p2.type] || {};
+        if (bs.outdoor !== "bin" || !p2.entity || !binDue(st(p2.entity))) continue;
+        out.push({ color: "#ffb020", text: tx(pickupDays(st(p2.entity)) === 0 ? "{name} tømmes i dag" : "{name} skal ud i aften", { name: tx(bs.short) }) });
+      }
       for (const d of f.devices) {
         const dom = domainOf(d.entity);
         if (dom === "light" && isOn(st(d.entity))) lights.add(d.entity);
@@ -8414,6 +8489,10 @@ class GlowFloorplanCardEditor extends HTMLElement {
           if (spec.outdoor === "sprinkler") {
             return `<label>Vanding</label><input data-f="entity" list="ents" placeholder="switch.vanding eller valve.have" value="${esc(f.entity || "")}">
               <div class="hint" style="grid-column:1/-1">Cirklen er det område, der vandes – træk i den blå prik for at gøre den større. Vandet sprøjter, mens den kører. Tryk tænder/slukker; hold for detaljer.</div>`;
+          }
+          if (spec.outdoor === "bin") {
+            return `<label>Tømning</label><input data-f="entity" list="ents" placeholder="sensor.affald_restaffald" value="${esc(f.entity || "")}">
+              <div class="hint" style="grid-column:1/-1">En sensor med antal dage til næste tømning (eller datoen). Spanden lyser fra kl. 17 dagen før til kl. 12 på tømmedagen og står i kioskens "Lige nu". Hjul og hængsel er bagpå.</div>`;
           }
           if (spec.outdoor === "stove") {
             return `<label>Enhed</label><input data-f="entity" list="ents" placeholder="sensor.braendeovn_temperatur" value="${esc(f.entity || "")}">
