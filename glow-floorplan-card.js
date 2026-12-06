@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.23.0";
+const VERSION = "1.24.0";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -139,6 +139,10 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Der ringes på døren": "Someone is at the door",
+  "Ringer": "Rings",
+  "event.dorklokke_ring (valgfri)": "event.doorbell_ring (optional)",
+  "Når der ringes, pulserer klokken og døren ved siden af, og kiosken viser kamerabilledet i 30 sek. (eller til man trykker). Tomt felt = dørklokkens egne hændelser findes selv.": "When someone rings, the bell and the door next to it pulse, and the kiosk shows the camera for 30 s (or until tapped). Empty = the doorbell's own events are found automatically.",
   "Skraldespand – sort låg": "Wheelie bin – black lid",
   "Skraldespand – grønt låg": "Wheelie bin – green lid",
   "Skraldespand – blåt låg": "Wheelie bin – blue lid",
@@ -797,6 +801,35 @@ function applianceRemaining(hass, d) {
     }
   }
   return { id, min: min === null ? null : Math.ceil(min), frac: frac === null ? 0 : frac };
+}
+
+/** How long a doorbell ring is shown (the kiosk picture closes after this, or on a tap). */
+const RING_MS = 30000;
+
+/**
+ * The event entities that mean "someone rang" for a device on the plan: `ring` on the
+ * device, else the doorbell events of the same device (e.g. the camera of a video doorbell).
+ */
+function doorbellEvents(hass, d) {
+  if (d.ring) return listOf(d.ring);
+  if (!hass || !hass.entities || !d.entity) return [];
+  const e0 = hass.entities[d.entity];
+  if (!e0 || !e0.device_id) return [];
+  return Object.values(hass.entities)
+    .filter((e) => e.device_id === e0.device_id && /^event\./.test(e.entity_id) && hass.states[e.entity_id])
+    .filter((e) => hass.states[e.entity_id].attributes.device_class === "doorbell" || /doorbell|ding|ring|klokke/.test(`${e.entity_id} ${e.original_name || ""}`.toLowerCase()))
+    .map((e) => e.entity_id);
+}
+
+/** When the doorbell last rang (ms), if that was within RING_MS; else null. */
+function doorbellRang(hass, d) {
+  let last = null;
+  for (const id of doorbellEvents(hass, d)) {
+    const s = hass.states[id];
+    const t = s ? Date.parse(s.state) : NaN;
+    if (!isNaN(t) && (last === null || t > last)) last = t;
+  }
+  return last !== null && Date.now() - last < RING_MS && Date.now() - last > -5000 ? last : null;
 }
 
 /** Whole days from today to a pickup: from a number of days, a date, a timestamp or a calendar's next event. */
@@ -2420,6 +2453,12 @@ const STYLES = `
   .kiosk .kalert { position: absolute; inset: 0; z-index: 12; background: rgba(200,20,20,.94); color: #fff; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 30px; cursor: pointer; animation: gfp-alert 1.2s ease-in-out infinite alternate; }
   .kiosk .kalert ha-icon { --mdc-icon-size: 96px; }
+  .kiosk .kbell { position: absolute; inset: 0; z-index: 13; background: rgba(12,14,18,.94); color: #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px; padding: 24px; cursor: pointer; }
+  .kiosk .kbell b { font-size: 36px; }
+  .kiosk .kbell span { font-size: 16px; opacity: .8; }
+  .kiosk .kbell .kbcam { width: min(92vw, 1100px); max-height: 72vh; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 0 0 4px #ffcc00; }
+  .kiosk .kbell .kbcam > * { width: 100%; height: 100%; object-fit: contain; display: block; }
   .kiosk .kalert b { font-size: 44px; }
   .kiosk .kalert span { font-size: 18px; opacity: .85; }
   @keyframes gfp-alert { from { background: rgba(200,20,20,.94); } to { background: rgba(150,10,10,.94); } }
@@ -3152,6 +3191,27 @@ class Renderer {
         out.hits.push(`<polygon class="room-hit" data-room="${i}" points="${pts}" fill="transparent"/>`);
       }
     });
+
+    // The doorbell rings: the bell and the door next to it pulse.
+    if (!this.edit) {
+      for (const d of c.devices) {
+        if (!doorbellRang(this.hass, d)) continue;
+        const col = "#ffcc00";
+        out.pulses.push(`<circle class="pulse" cx="${d.x}" cy="${d.y}" r="34" fill="${col}" fill-opacity="0.45"/>`);
+        out.pulses.push(`<circle class="ring" cx="${d.x}" cy="${d.y}" r="60" fill="none" stroke="${col}" stroke-width="6"/>`);
+        let best = null;
+        for (const dr of c.doors) {
+          if (dr.type === "window") continue;
+          const [x1, y1, x2, y2] = dr.line;
+          const dist = Math.hypot((x1 + x2) / 2 - d.x, (y1 + y2) / 2 - d.y);
+          if (dist < 160 && (!best || dist < best.dist)) best = { dist, line: dr.line };
+        }
+        if (best) {
+          const [x1, y1, x2, y2] = best.line;
+          out.pulses.push(`<line class="pulse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${(c.wall_width || 24) * 0.9}" stroke-linecap="round" pointer-events="none"/>`);
+        }
+      }
+    }
 
     for (const d of c.devices) {
       const s = this.st(d.entity);
@@ -5717,6 +5777,7 @@ class Renderer {
     this.c.devices.forEach((d) => {
       ids.add(d.entity);
       if (d.entity2) ids.add(d.entity2);
+      if (doorbellEvents(this.hass, d).length) ids.add(`~bell${d.entity}${doorbellRang(this.hass, d)}`);
       const rem = applianceRemaining(this.hass, d);
       if (rem) {
         if (rem.id) ids.add(rem.id);
@@ -5895,6 +5956,15 @@ class GlowFloorplanCard extends HTMLElement {
     this._render(false);
     setLang(this._config, hass);
     if (this._kiosk) this._renderKioskSide();
+    // A doorbell ring is shown for RING_MS: draw again when it ends.
+    const rang = this._config.floors.flatMap((f) => f.devices).map((d) => doorbellRang(this._hass, d)).filter(Boolean);
+    clearTimeout(this._ringT);
+    if (rang.length) {
+      this._ringT = setTimeout(() => {
+        this._render(true);
+        if (this._kiosk) this._renderKioskSide();
+      }, Math.max(...rang) + RING_MS - Date.now() + 250);
+    }
     // Keep an open quick panel live (not while a slider is being dragged).
     if (this._qp && this._qpEl && this._qpEl.isConnected) this._renderQuick();
   }
@@ -7095,7 +7165,14 @@ class GlowFloorplanCard extends HTMLElement {
     const alerts = listOf(c.kiosk_alerts).filter((id) => h.states[id]);
     alerts.forEach((id) => !isOn(h.states[id]) && this._kDismissed.delete(id));
     const alert = alerts.find((id) => isOn(h.states[id]) && !this._kDismissed.has(id));
-    const sig = html + "|" + (alert || "");
+    // Someone rang: the camera picture fills the screen for RING_MS, or until tapped away.
+    this._kBellSeen = this._kBellSeen || new Set();
+    let bell = null;
+    for (const f of c.floors) for (const d of f.devices) {
+      const t = doorbellRang(h, d);
+      if (t && !this._kBellSeen.has(`${d.entity}@${t}`) && (!bell || t > bell.t)) bell = { d, t };
+    }
+    const sig = html + "|" + (alert || "") + "|" + (bell ? `${bell.d.entity}@${bell.t}` : "");
     if (sig === this._kSideSig) return;
     this._kSideSig = sig;
     this._kStatus = status;
@@ -7111,6 +7188,22 @@ class GlowFloorplanCard extends HTMLElement {
       el.innerHTML = `<ha-icon icon="${esc(h.states[alert].attributes.icon || "mdi:alert")}"></ha-icon><b data-nt>${esc(name(alert))}</b><span>${tx("Tryk for at lukke")}</span>`;
       el.addEventListener("click", () => {
         this._kDismissed.add(alert);
+        this._kSideSig = "";
+        this._renderKioskSide();
+      });
+      k.appendChild(el);
+      this._kioskTouched();
+    }
+    const oldBell = k.querySelector(".kbell");
+    if (oldBell) oldBell.remove();
+    if (bell) {
+      const el = document.createElement("div");
+      el.className = "kbell";
+      const cam = domainOf(bell.d.entity) === "camera" ? bell.d.entity : bell.d.camera;
+      el.innerHTML = `<b>${tx("Der ringes på døren")}</b><div class="kbcam"></div><span>${tx("Tryk for at lukke")}</span>`;
+      if (cam) this._mountStream(el.querySelector(".kbcam"), cam);
+      el.addEventListener("click", () => {
+        this._kBellSeen.add(`${bell.d.entity}@${bell.t}`);
         this._kSideSig = "";
         this._renderKioskSide();
       });
@@ -8431,6 +8524,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
           ${[["auto", "Automatisk"], ["toggle", "Tænd/sluk"], ["more-info", "Vis detaljer"], ["navigate", "Gå til side"], ["none", "Ingen"]]
             .map(([v, t]) => `<option value="${v}" ${tap === v ? "selected" : ""}>${t}</option>`).join("")}
         </select>
+        ${d.type !== "label" && (domainOf(d.entity) === "camera" || d.ring) ? `<label>Ringer</label><input data-d="ring" list="ents" placeholder="${esc(doorbellEvents(this._hass, { entity: d.entity }).join(", ") || "event.dorklokke_ring (valgfri)")}" value="${esc(listOf(d.ring).join(", "))}">
+        <div class="hint" style="grid-column:1/-1">Når der ringes, pulserer klokken og døren ved siden af, og kiosken viser kamerabilledet i 30 sek. (eller til man trykker). Tomt felt = dørklokkens egne hændelser findes selv.</div>` : ""}
         ${d.type === "label" || domainOf(d.entity) === "camera" ? "" : `<label>Restid</label><input data-d="remaining" list="ents" placeholder="${esc((applianceRemaining(this._hass, { ...d, remaining: undefined }) || {}).id || "Findes selv, hvis maskinen melder den")}" value="${esc(d.remaining || "")}">`}
         ${tap === "navigate" ? `<label>Sti</label><input data-d="nav" placeholder="/dashboard/side" value="${esc((d.tap_action && d.tap_action.navigation_path) || "")}">` : ""}
         ${d.type === "label" ? "" : `<label>Gløder</label><select data-d="glow">
@@ -8610,6 +8705,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "entity") d.entity = v;
     if (key === "entity2") v ? (d.entity2 = v) : delete d.entity2;
     if (key === "remaining") v ? (d.remaining = v) : delete d.remaining;
+    if (key === "ring") listOf(v).length ? (d.ring = listOf(v)) : delete d.ring;
     if (key === "icon") v ? (d.icon = v) : delete d.icon;
     if (key === "x") d.x = Number(v);
     if (key === "y") d.y = Number(v);
