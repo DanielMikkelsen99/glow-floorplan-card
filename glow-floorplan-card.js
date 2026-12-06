@@ -139,6 +139,8 @@ function localize(root) {
 
 /* English texts, keyed by the Danish text. */
 const EN = {
+  "Restid": "Time left",
+  "Findes selv, hvis maskinen melder den": "Found automatically if the appliance reports it",
   "Havebord m. stole": "Garden table with chairs",
   "Loungesofa (have)": "Lounge sofa (garden)",
   "Liggestol": "Sun lounger",
@@ -703,6 +705,85 @@ function roomArea(hass, room) {
   const want = canonRoom(room.name);
   const hit = Object.values(hass.areas).find((a) => canonRoom(a.name) === want || (a.aliases || []).some((al) => canonRoom(al) === want));
   return hit ? hit.area_id : null;
+}
+
+/** Longest remaining time seen per entity in the current run, for the progress circle. */
+const REM_MAX = new Map();
+
+/**
+ * Remaining time of an appliance, if its integration reports it: `remaining`
+ * on the device, else found among the entities of the same device (a duration
+ * such as "remaining time", a finish time, or a progress in %).
+ * Returns { id, min, frac } or null. Smart plugs report none: then nothing shows.
+ */
+function applianceRemaining(hass, d) {
+  if (!hass) return null;
+  const ids = [];
+  if (d.remaining) ids.push(d.remaining);
+  else if (hass.entities) {
+    const devs = new Set([d.entity, d.tap_action && d.tap_action.entity].filter(Boolean).map((id) => hass.entities[id] && hass.entities[id].device_id).filter(Boolean));
+    if (devs.size) {
+      for (const e of Object.values(hass.entities)) {
+        if (!devs.has(e.device_id) || !/^sensor\./.test(e.entity_id)) continue;
+        const st = hass.states[e.entity_id];
+        if (!st) continue;
+        const dc = st.attributes.device_class;
+        const txt = `${e.entity_id} ${e.original_name || ""} ${e.translation_key || ""}`.toLowerCase();
+        const dur = dc === "duration" && /remain|rest|tilbage|left|time_to|program_time/.test(txt);
+        const fin = dc === "timestamp" && /finish|end|done|færdig|faerdig|slut|complet|ready/.test(txt);
+        const prog = st.attributes.unit_of_measurement === "%" && /progress|fremskridt|program_progress/.test(txt);
+        if (dur || fin || prog) ids.push(e.entity_id);
+      }
+    }
+  }
+  let min = null;
+  let frac = null;
+  let id = null;
+  for (const eid of ids) {
+    const st = hass.states[eid];
+    if (!st || ["unknown", "unavailable", ""].includes(st.state)) continue;
+    const a = st.attributes;
+    if (a.unit_of_measurement === "%" && a.device_class !== "duration") {
+      const n = parseFloat(st.state);
+      if (!isNaN(n)) frac = Math.max(0, Math.min(1, n / 100));
+      continue;
+    }
+    if (a.device_class === "timestamp") {
+      const t = Date.parse(st.state);
+      if (!isNaN(t)) {
+        min = (t - Date.now()) / 60000;
+        id = eid;
+      }
+    } else {
+      const n = parseFloat(st.state);
+      if (isNaN(n)) {
+        // "1:25:00" style durations.
+        const m = /^(\d+):(\d{2})(?::(\d{2}))?$/.exec(st.state);
+        if (m) {
+          min = Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 60 : 0);
+          id = eid;
+        }
+        continue;
+      }
+      const u = (a.unit_of_measurement || "min").toLowerCase();
+      min = u === "s" ? n / 60 : u === "h" ? n * 60 : u === "d" ? n * 1440 : n;
+      id = eid;
+    }
+  }
+  if (min === null && frac === null) return null;
+  if (min !== null) {
+    if (min <= 0.5) {
+      if (id) REM_MAX.delete(id);
+      if (frac === null) return null;
+      min = null;
+    } else if (frac === null) {
+      // The total is the longest remaining time seen in this run.
+      const mx = Math.max(REM_MAX.get(id) || 0, min);
+      REM_MAX.set(id, mx);
+      frac = mx > 0 ? 1 - min / mx : 0;
+    }
+  }
+  return { id, min: min === null ? null : Math.ceil(min), frac: frac === null ? 0 : frac };
 }
 
 /** Is this state a temperature (device class or a degree unit)? */
@@ -2382,6 +2463,17 @@ const STYLES = `
     position: absolute; transform: translate(-50%, -50%);
     pointer-events: auto; cursor: pointer; line-height: 0;
     -webkit-tap-highlight-color: transparent;
+  }
+  .dev .prog {
+    position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
+    background: conic-gradient(#34c759 var(--p, 0deg), rgba(255,255,255,.22) 0);
+    -webkit-mask: radial-gradient(circle, transparent 18px, #000 19px); mask: radial-gradient(circle, transparent 18px, #000 19px);
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); pointer-events: none;
+  }
+  .dev .ptime {
+    position: absolute; left: 50%; top: 100%; transform: translate(-50%, 8px); white-space: nowrap;
+    font: 600 11px/1.2 Helvetica, Arial, sans-serif; color: #fff; text-shadow: 0 0 3px rgba(0,0,0,.9), 0 1px 2px rgba(0,0,0,.7);
+    pointer-events: none;
   }
   .dev ha-icon {
     --mdc-icon-size: var(--gfp-icon-size, 26px);
@@ -4328,7 +4420,10 @@ class Renderer {
         const size = d.size ? `--gfp-icon-size:${d.size}px;` : "";
         // A speaker that plays and can be grouped (Sonos and others) gets a note to drag the music elsewhere.
         const note = !this.edit && canGroup(s) && s.state === "playing" ? `<span class="mnote" title="Træk tonen hen på en anden højttaler for at flytte musikken"><ha-icon icon="mdi:music-note"></ha-icon></span>` : "";
-        return `<div class="dev${una}" data-dev="${i}" style="left:${left}%;top:${top}%;${size}" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}"><ha-icon icon="${esc(icon)}" style="color:${this.iconColor(d, s)}"></ha-icon>${note}</div>`;
+        // An appliance that reports its remaining time: a circle that fills up, and the minutes left.
+        const rem = !this.edit && applianceRemaining(this.hass, d);
+        const prog = rem ? `<span class="prog" style="--p:${(rem.frac * 360).toFixed(0)}deg"></span>${rem.min !== null ? `<span class="ptime" data-nt>${rem.min >= 60 ? `${Math.floor(rem.min / 60)}:${String(rem.min % 60).padStart(2, "0")}` : `${rem.min} min`}</span>` : ""}` : "";
+        return `<div class="dev${una}" data-dev="${i}" style="left:${left}%;top:${top}%;${size}" title="${esc(d.name || (s && s.attributes.friendly_name) || d.entity)}">${prog}<ha-icon icon="${esc(icon)}" style="color:${this.iconColor(d, s)}"></ha-icon>${note}</div>`;
       })
       .join("");
   }
@@ -5552,6 +5647,11 @@ class Renderer {
     this.c.devices.forEach((d) => {
       ids.add(d.entity);
       if (d.entity2) ids.add(d.entity2);
+      const rem = applianceRemaining(this.hass, d);
+      if (rem) {
+        if (rem.id) ids.add(rem.id);
+        ids.add(`~${rem.min}~${rem.frac.toFixed(2)}`);
+      }
       const t = this.trackSource(d);
       if (t) ids.add(t);
     });
@@ -8256,6 +8356,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
           ${[["auto", "Automatisk"], ["toggle", "Tænd/sluk"], ["more-info", "Vis detaljer"], ["navigate", "Gå til side"], ["none", "Ingen"]]
             .map(([v, t]) => `<option value="${v}" ${tap === v ? "selected" : ""}>${t}</option>`).join("")}
         </select>
+        ${d.type === "label" || domainOf(d.entity) === "camera" ? "" : `<label>Restid</label><input data-d="remaining" list="ents" placeholder="${esc((applianceRemaining(this._hass, { ...d, remaining: undefined }) || {}).id || "Findes selv, hvis maskinen melder den")}" value="${esc(d.remaining || "")}">`}
         ${tap === "navigate" ? `<label>Sti</label><input data-d="nav" placeholder="/dashboard/side" value="${esc((d.tap_action && d.tap_action.navigation_path) || "")}">` : ""}
         ${d.type === "label" ? "" : `<label>Gløder</label><select data-d="glow">
           ${[["auto", "Automatisk (lamper)"], ["true", "Ja"], ["false", "Nej"]].map(([v, t]) => `<option value="${v}" ${String(d.glow === undefined ? "auto" : d.glow) === v ? "selected" : ""}>${t}</option>`).join("")}
@@ -8429,6 +8530,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     const v = inp.value.trim();
     if (key === "entity") d.entity = v;
     if (key === "entity2") v ? (d.entity2 = v) : delete d.entity2;
+    if (key === "remaining") v ? (d.remaining = v) : delete d.remaining;
     if (key === "icon") v ? (d.icon = v) : delete d.icon;
     if (key === "x") d.x = Number(v);
     if (key === "y") d.y = Number(v);
