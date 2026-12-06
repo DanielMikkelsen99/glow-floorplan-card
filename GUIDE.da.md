@@ -187,6 +187,12 @@ Bilen viser **batteri i %, rækkevidde og ⚡, når den lader** direkte på plan
 
 Under *Kortindstillinger → Målinger* vælger du *Farve på rummet + lille tal*. Hvert rums gulv farves efter temperaturen: blåt, når det er koldt, grønt omkring 20–23 °C og orange til rødt, når det er varmt. Målingerne bliver til små tal, f.eks. `22,4° · 61%`. En måling kan have to enheder (*Entitet 2*), f.eks. temperatur og fugtighed på badeværelset. Hold på et rum for at se dets målinger øverst i kortet; tryk på en for historikken.
 
+### Hvidevarer, affald og dørklokke
+
+- **Restid:** melder en maskine selv sin restid (fx en vaskemaskine med egen integration), får ikonet en cirkel, der fyldes op, og minutterne tilbage. Sidder den bag en smart stikkontakt, vises den som før.
+- **Skraldespande** (under *Affald*): sort, grønt og blåt låg samt rød boks til farligt affald. Vælg en sensor med dage til tømning. Spanden lyser fra kl. 17 dagen før til kl. 12 på tømmedagen og står i kioskens *Lige nu*.
+- **Dørklokke:** sæt dørklokkens kamera på plantegningen. Når der ringes, pulserer klokken og døren ved siden af, og kiosken viser kamerabilledet i 30 sekunder (eller til man trykker).
+
 ### Have og terrasse
 
 Under *Have & terrasse* i møbellisten: havebord med stole, loungesofa, liggestol, parasol og tre levende møbler:

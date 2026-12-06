@@ -155,6 +155,8 @@ The editor has five tabs:
 | `glow_color` | `[r, g, b]` for entities without colour |
 | `color` | Fixed icon colour |
 | `ring_states` | States that show a pulsing ring (vacuums and mowers have sensible defaults) |
+| `remaining` | Remaining-time, finish-time or progress sensor of an appliance; found on the same device when left out. Shows a circle that fills up and the time left. Smart plugs report none |
+| `ring` | Doorbell event entities (found on the same device when left out). A ring makes the bell and the door next to it pulse, and the kiosk shows the camera for 30 s or until tapped |
 | `tap_action`, `hold_action`, `double_tap_action` | Standard Home Assistant actions |
 | `attribute`, `prefix`, `suffix`, `decimals` | For labels |
 | `entity2` | Label: a second value in the same reading, e.g. humidity next to the temperature |
@@ -410,6 +412,10 @@ A car shows its **battery %, range and ⚡ while charging** right on the plan. H
 ### Readings in colour
 
 `readings: color` (*Kortindstillinger → Målinger*) tints each room's floor by its temperature: blue when cold, green around 20–23 °C, orange to red when warm. The temperature comes from a reading placed in the room (or the current temperature of its heat source), and the readings shrink to small text such as `22,4° · 61%`. A reading can show two entities (`entity2`). Holding a room lists its readings at the top of the card; tap one for its history.
+
+### Waste bins
+
+Under *Affald*: `bin_black`, `bin_green`, `bin_blue` (wheelie bins with a black, green or blue lid) and `bin_red` (a red box for hazardous waste). `entity:` is a sensor with the days to the next pickup (or its date, or a calendar). The bin glows from 17:00 the day before until 12:00 on the day, and the kiosk's "Lige nu" says which bin goes out.
 
 ### Garden and terrace
 
