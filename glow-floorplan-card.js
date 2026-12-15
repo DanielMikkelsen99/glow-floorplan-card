@@ -10,7 +10,7 @@
  * License: MIT
  */
 
-const VERSION = "1.25.0";
+const VERSION = "1.25.1";
 const CARD_TAG = "glow-floorplan-card";
 const EDITOR_TAG = "glow-floorplan-card-editor";
 
@@ -6001,6 +6001,9 @@ class GlowFloorplanCard extends HTMLElement {
     if (!config) throw new Error(tx("Ugyldig konfiguration"));
     this._raw = config;
     this._layout = null;
+    clearTimeout(this._sharedT);
+    this._sharedFails = 0;
+    this._layoutError = null;
     if (config.layout_from) {
       this._config = normalizeConfig({ ...config, rooms: [], devices: [] });
       this._loadShared();
@@ -6013,17 +6016,25 @@ class GlowFloorplanCard extends HTMLElement {
 
   async _loadShared() {
     if (!this._hass) return;
-    const src = this._raw.layout_from;
+    clearTimeout(this._sharedT);
+    const raw = this._raw;
+    const src = raw.layout_from;
     const urlPath = typeof src === "string" ? src : src.dashboard;
     try {
       const lv = await this._hass.callWS({ type: "lovelace/config", url_path: urlPath === "default" ? null : urlPath });
       const found = findCard(lv, (c) => c.type === `custom:${CARD_TAG}` && !c.layout_from);
       if (!found) throw new Error(tx("Fandt ingen {card} i {path}", { card: CARD_TAG, path: urlPath }));
+      if (raw !== this._raw) return; // the card got a new configuration meanwhile
       const { layout_from, type, ...local } = this._raw;
       this._config = normalizeConfig({ ...found, ...local });
       this._layoutError = null;
+      this._sharedFails = 0;
     } catch (e) {
+      if (raw !== this._raw) return;
       this._layoutError = e.message || String(e);
+      // Home Assistant may be restarting: try again after 5, 10, 20, 40 and then every 60 seconds.
+      this._sharedFails = (this._sharedFails || 0) + 1;
+      if (this.isConnected) this._sharedT = setTimeout(() => this._loadShared(), Math.min(60000, 5000 * 2 ** (this._sharedFails - 1)));
     }
     this._loading = false;
     this._sig = "";
@@ -6057,10 +6068,12 @@ class GlowFloorplanCard extends HTMLElement {
     if (this._config && this._hass) {
       this._sig = "";
       this._render(true);
+      if (this._layoutError && this._raw.layout_from) this._loadShared();
     }
   }
 
   disconnectedCallback() {
+    clearTimeout(this._sharedT);
     this._kioskStop();
     this._closeQuick();
     if (this._tl) this._tlStop();
