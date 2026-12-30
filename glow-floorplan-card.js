@@ -6426,7 +6426,7 @@ class GlowFloorplanCard extends HTMLElement {
       }
       if (g.kind === "turn") {
         this._gestureAt = Date.now();
-        this._angle = (((g.angle + (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
+        this._angle = (((g.angle - (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
         redraw();
       } else if (g.kind === "pinch" && pts.size === 2) {
         this._gestureAt = Date.now();
