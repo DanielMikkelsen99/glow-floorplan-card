@@ -139,6 +139,7 @@ The editor has five tabs:
 | `lights` | Extra lights that glow from the room centre (lamps placed as devices are picked up automatically) |
 | `entity`, `tap_action`, `hold_action` | Make the room itself tappable |
 | `tap_devices` | `false` makes a tap use only `entity` instead of every light in the room |
+| `floor_color` | A colour of your own for the floor, e.g. `"#5a6b4a"`: boards, tiles and veins keep their pattern. With `floor: none` a plain floor in that colour |
 | `floor` | Floor material: `carpet` (gulvtæppe), `tiles` (fliser), `klinker`, `wood` (plank floor), `herringbone` (sildeben), `laminate`, `greyoak` (grey oak planks), `marble` (dark marble), `slate`, `stone_light`, `terrazzo`, `carpet_dark`, or `none` for a plain floor. Boards have their own shade, grain and staggered joints; tiles have grout. Without `floor`, bathrooms, toilets and utility rooms (by name: bad, wc, toilet, bryggers, vaskerum …) get tiles and every other room a plank floor; change that with `floor_default` (`none` keeps the old plain floors). Pick it under **Gulv** in the room editor |
 
 **Tapping a room** switches all its lights as one: if any is on, all go off; otherwise all go on. The lights are the room's own `entity` (if it is a light or switch), its `lights`, and every device that glows (lights, and anything with `glow: true`) whose icon stands inside the room. Move a lamp's icon to another room and it is switched with that room from then on. A room with its own `tap_action` keeps that action. Holding a room opens its entity, or its first light.

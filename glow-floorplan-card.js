@@ -416,6 +416,7 @@ const EN = {
   "fx light.stue (valgfri)": "e.g. light.living_room (optional)",
   "Gulvvarme": "Floor heating",
   "Gulv": "Floor",
+  "Gulvfarve": "Floor colour",
   "Intet (ensfarvet)": "None (plain)",
   "Gulvtæppe": "Carpet",
   "Fliser": "Tiles",
@@ -1621,6 +1622,32 @@ const FURN_PALETTE = {
   day: { fur: "#fbfaf8", line: "#bdb6ab", accent: "#e9e5df", soft: "#f6f4f0", wood: "#d2aa7c", metal: "#c9ccd1", side: "#e4e1dc", side2: "#d4d0ca", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#bb9165", woodSide2: "#a98055", fabric: "#e8e4dd", fabricSide: "#d8d3cb", fabricSide2: "#c9c3ba", leg: "#5f5146", linen: "#ffffff", linenSide: "#eceae6", linenSide2: "#dfdcd7", throw: "#8e949d", throwSide: "#7b818a", throwSide2: "#6d737c", pot: "#c98a63", potSide: "#b07650", potSide2: "#9c6744", leaf: "#6f9a5b", leaf2: "#55804a", leaf3: "#8db574", rug: "#cfc6b8", rugEdge: "#b9ae9d", water: ["#bcd9ea", "#a9cbe0", "#98bdd4"], glass: ["#dff0fa", "#cfe6f6", "#bcdcf0", "#a9c8dd"], book: ["#7d8fa6", "#b9785f", "#d7c28f", "#7f9c84", "#a97f9b"] },
   night: { fur: "#5e5851", line: "#7d746a", accent: "#524c46", soft: "#58524c", wood: "#6a5644", metal: "#6b655e", side: "#4b4641", side2: "#413c38", screen: "#1a1a1c", screenEdge: "#3e3b38", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#5b554f", fabricSide: "#4e4944", fabricSide2: "#45403b", leg: "#2c2620", linen: "#6c665f", linenSide: "#5e5852", linenSide2: "#544e48", throw: "#43403c", throwSide: "#393634", throwSide2: "#312f2d", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5a66", "#41505c", "#3a4752"], glass: ["#6c7f8a", "#56697a", "#4c5e6e", "#7d909c"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
 };
+
+/** The average colour of a floor pattern: what a colour of your own takes the place of. */
+function floorTone(pattern) {
+  const c = (pattern.match(/<rect[^>]*fill="#[0-9a-f]{6}"/gi) || []).map((x) => x.slice(-7, -1));
+  if (!c.length) return "#c9a175";
+  return "#" + [0, 2, 4].map((i) => Math.round(c.reduce((n, x) => n + parseInt(x.slice(i, i + 2), 16), 0) / c.length).toString(16).padStart(2, "0")).join("");
+}
+
+/** The pattern of one floor kind out of all of them. */
+function floorPattern(all, u, kind) {
+  const m = new RegExp(`<pattern id="fl-${u}-${kind}"[\\s\\S]*?</pattern>`).exec(all);
+  return m ? m[0] : "";
+}
+
+/** A floor in a colour of your own: boards, joints and veins keep how much lighter or darker they are. */
+function tintFloor(pattern, kind, color, mode) {
+  const lum = (c) => 0.3 * parseInt(c.slice(1, 3), 16) + 0.59 * parseInt(c.slice(3, 5), 16) + 0.11 * parseInt(c.slice(5, 7), 16);
+  const to = mode === "night" ? hexMix(color, "#1c1814", 0.5) : color;
+  const base = Math.max(1, lum(floorTone(pattern)));
+  return pattern
+    .replace(/#[0-9a-f]{6}/gi, (c) => {
+      const k = lum(c) / base;
+      return k > 1 ? hexMix(to, "#ffffff", Math.min(0.75, (k - 1) * 0.6)) : hexMix(to, "#000000", Math.min(0.75, 1 - k));
+    })
+    .replace(`-${kind}"`, `-${kind}-${color.slice(1).toLowerCase()}"`);
+}
 
 /**
  * A piece's own colours (hex): `color` paints it, `color2` its wood parts or worktop.
@@ -3226,7 +3253,9 @@ class Renderer {
         <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
         <stop offset="1" stop-color="#000" stop-opacity="${this.mode() === "night" ? 0.32 : 0.2}"/>
       </linearGradient>`);
-    out.defs.push(floorPatterns(u, this.mode()));
+    const floorAll = floorPatterns(u, this.mode());
+    out.defs.push(floorAll);
+    const floorOwn = new Set();
     {
       // Small screen-space textures for 3D furniture: woven fabric and wood grain.
       const n = this.mode() === "night";
@@ -3257,8 +3286,15 @@ class Renderer {
       // Walls are drawn separately (same geometry as in 3D), so floors get only a hairline.
       out.floor.push(`<polygon points="${pts}" fill="url(#f-${u})" stroke="${p.floorB}" stroke-width="1.5" stroke-linejoin="miter"/>`);
       const mat = roomFloor(r, c.floor_default);
+      const own = isHex(r.floor_color) ? r.floor_color.toLowerCase() : null;
+      if (own && !mat) out.floor.push(`<polygon points="${pts}" fill="${this.mode() === "night" ? hexMix(own, "#1c1814", 0.5) : own}" pointer-events="none"/>`);
       if (mat) {
-        out.floor.push(`<polygon points="${pts}" fill="url(#fl-${u}-${mat})" pointer-events="none"/>`);
+        const id = own ? `${mat}-${own.slice(1)}` : mat;
+        if (own && !floorOwn.has(id)) {
+          floorOwn.add(id);
+          out.defs.push(tintFloor(floorPattern(floorAll, u, mat), mat, own, this.mode()));
+        }
+        out.floor.push(`<polygon points="${pts}" fill="url(#fl-${u}-${id})" pointer-events="none"/>`);
         // A soft sheen across the floor, as if from the windows.
         out.floor.push(`<polygon points="${pts}" fill="url(#fs-${u})" pointer-events="none"/>`);
       }
@@ -8376,6 +8412,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     root.querySelectorAll("[data-r]").forEach((inp) => inp.addEventListener("change", () => this._roomField(inp.dataset.r, inp)));
     root.querySelectorAll("[data-o]").forEach((inp) => inp.addEventListener("change", () => this._opField(inp.dataset.o, inp)));
     root.querySelectorAll("[data-w]").forEach((inp) => inp.addEventListener("change", () => this._doorField(inp.dataset.w, inp)));
+    root.querySelectorAll("[data-clear-floor]").forEach((b) => b.addEventListener("click", () => this._roomField("floor_color", { value: "" })));
     root.querySelectorAll("[data-clear]").forEach((b) => b.addEventListener("click", () => this._furnField(b.dataset.clear, { value: "" })));
     root.querySelectorAll("[data-f]").forEach((inp) => inp.addEventListener("change", () => this._furnField(inp.dataset.f, inp)));
     root.querySelectorAll("[data-area]").forEach((b) => b.addEventListener("click", () => {
@@ -9145,6 +9182,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
           <span></span><span class="hint">Reguleres, når man holder på rummet. Gulvet lyser varmt, mens den varmer.</span>`;
       })()}
       <label>Gulv</label><select data-r="floor"><option value="">Automatisk</option><option value="none" ${room.floor === "none" ? "selected" : ""}>Intet (ensfarvet)</option>${Object.entries(FLOORS).map(([k, v]) => `<option value="${k}" ${room.floor === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <label>Gulvfarve</label><div class="colourrow"><input type="color" data-r="floor_color" value="${isHex(room.floor_color) ? room.floor_color : floorTone(floorPattern(floorPatterns("x", "day"), "x", roomFloor(room, this._config.floor_default) || "none"))}">${isHex(room.floor_color)
+        ? `<span class="hint" data-nt>${esc(room.floor_color)}</span><button data-clear-floor title="Brug standardfarven">✕</button>` : `<span class="hint">Standardfarve</span>`}</div>
       <label>Vis navn</label><input data-r="show_name" type="checkbox" ${room.show_name === false ? "" : "checked"}>
       ${this._areaHtml(room)}
       <div class="row">
@@ -9193,6 +9232,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "heating") v ? (room.heating = v) : delete room.heating;
     if (key === "show_name") v ? delete room.show_name : (room.show_name = false);
     if (key === "floor") v ? (room.floor = v) : delete room.floor;
+    if (key === "floor_color") isHex(v) ? (room.floor_color = v) : delete room.floor_color;
+    if (key === "floor" || key === "floor_color") {
+      this._emit();
+      this._renderPanel();
+      return this._renderStage();
+    }
     if (key === "area") {
       v ? (room.area = v) : delete room.area;
       this._emit();
