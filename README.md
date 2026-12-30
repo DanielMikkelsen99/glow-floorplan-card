@@ -194,6 +194,18 @@ furniture:
 
 **Colours:** `color: "#2b2b2d"` paints a piece and `color2` its wood parts or worktop (on beds: bedding and frame). Pick them in the furniture editor; ✕ goes back to the default colour.
 
+**Options:** pick these in the furniture editor too. Positions run from 0 (left) to 1 (right), seen from the front.
+
+| Piece | Key | |
+|---|---|---|
+| `bookshelf` | `books` | `files` for ring binders, `false` for empty shelves |
+| `counter`, `kitchen_island` | `hob`, `sink` | position of a hob or sink in the worktop |
+| `desk` | `screens` | positions, e.g. `[0.3, 0.7]`; `[]` for none |
+| `desk` | `printer`, `hutch` | position of a printer; `true` for a shelf on top |
+| `tv_bench` | `media_wall` | `true` for shelves around a screen |
+| `washing_machine`, `dryer` | `color2` | puts the machine under a worktop in that colour |
+| `sink`, `bathtub` | `color2`, `color` | a basin on a wooden cabinet; a coloured bath panel |
+
 `nightstand` (natbord with a small lamp), `bathtub`, `sink` (washbasin on a cabinet), `bookshelf` (shelves full of books), `crib` (tremmeseng with bars), `plant` (potted plant with leaves) and `rug` (lies flat on the floor under the other furniture; never moved by `avoid_overlap`).
 
 Bathroom and kitchen: `toilet` (cistern, bowl and seat in 3D), `shower` (a tray with a shower head) and `shower_cabin` (glass walls on the front and right side), `washbasin` (wall-hung), `counter` (a plain worktop with cupboard fronts, no sink or hob), `kitchen_island` (the worktop overhangs the front, so `bar_stool`s fit under it) and `fridge` (tall). Living and work: `tv_bench`, `floor_lamp`, `side_table`, `bench`, `desk_simple` (a desk without a chair), `office_chair` and `multigym` (a power rack with bar and weight stack).

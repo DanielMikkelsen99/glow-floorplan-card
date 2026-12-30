@@ -549,6 +549,17 @@ const EN = {
   "LED i bunden": "LED underneath",
   "Drejning": "Rotation",
   "1 enhed ≈ 1,2 cm": "1 unit ≈ 1.2 cm",
+  "Indhold": "Contents",
+  "Mapper": "Files",
+  "Tom": "Empty",
+  "Kogeplade": "Hob",
+  "Vask": "Sink",
+  "Til venstre": "On the left",
+  "I midten": "In the middle",
+  "Til højre": "On the right",
+  "Reolvæg med skærm": "Shelf wall with screen",
+  "Skærme": "Screens",
+  "Hylde ovenpå": "Shelf on top",
   "LED-side": "LED side",
   "Automatisk (forside)": "Automatic (front)",
   "Automatisk (hele vejen rundt)": "Automatic (all the way round)",
@@ -1617,7 +1628,7 @@ const FURN_PALETTE = {
  */
 const isHex = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 function furnTint(q, f, mode) {
-  if ((FURNITURE[f.type] || {}).car || (!isHex(f.color) && !isHex(f.color2))) return q;
+  if ((FURNITURE[f.type] || {}).car || (!isHex(f.color) && !isHex(f.color2) && f.books !== "files")) return q;
   const night = mode === "night";
   const shades = (c) => [0, 0.12, 0.22].map((k) => hexMix(night ? hexMix(c, "#1c1814", 0.5) : c, "#000000", k));
   const o = { ...q };
@@ -1633,7 +1644,60 @@ function furnTint(q, f, mode) {
     else set(f.color, [["fur", "side", "side2"], ["fabric", "fabricSide", "fabricSide2"], ["soft", "accent"], ...(f.type === "fridge" ? [linen] : []), ...(isHex(f.color2) ? [] : wood)]);
   }
   if (isHex(f.color2)) set(f.color2, wood);
+  // Ring binders instead of books.
+  if (f.books === "files") o.book = ["#26272a", "#dcd8ce", "#26272a", "#a8362e", "#b99a68"].map((c) => (night ? hexMix(c, "#1c1814", 0.5) : c));
   return o;
+}
+
+/** The parts of a piece in 3D with its own options (books, hob, screens …) worked in. */
+function pieceParts(f, w, h, z, q) {
+  // A machine under a worktop: body, slab and the round door in front.
+  if (/^(washing_machine|dryer)$/.test(f.type) && isHex(f.color2)) return [[0, 0, w, h - 2, 0, z + 1, "box"], [0, 0, w, h, z + 1, z + 5, "wood"], [w * 0.18, h - 2, w * 0.82, h - 1, 14, z - 18, "screen"]];
+  const parts = furniture3dParts(f.type, w, h, z, q);
+  if (!parts) return parts;
+  if (f.type === "bookshelf" && f.books === false) return parts.filter((p) => !/^book/.test(p[6]));
+  // A bath with a coloured panel, and a basin on a wooden cabinet.
+  if (f.type === "bathtub" && isHex(f.color)) return parts.map((a, i) => (i ? a : [...a.slice(0, 6), "box"]));
+  if (f.type === "sink" && isHex(f.color2)) return [[0, 0, w, h - 1, 22, z - 6, "wood"], [0, 0, w, h, z - 6, z, "white"]];
+  // The worktop colour of a dining table is its top only; the chairs keep the main colour.
+  if (f.type === "dining_table" && isHex(f.color2)) return parts.map((a, i) => (i > 4 && a[6] !== "leg" ? [...a.slice(0, 6), "fabric"] : a));
+  if (f.type === "tv_bench" && f.media_wall) {
+    // Open shelves above the bench with the screen between them.
+    const T = z + 90;
+    return [...parts, [0, 0, w, 3, z, T, "wood"], [0, 3, w, h, T - 3, T, "wood"], [0, 3, w, h, T - 32, T - 29, "wood"],
+      ...[0, 0.25, 0.5, 0.75].map((k) => [k * w, 3, k * w + 3, h, T - 29, T - 3, "wood"]), [w - 3, 3, w, h, T - 29, T - 3, "wood"], [w * 0.27, 3, w * 0.75, 6, z + 8, T - 36, "screen"]];
+  }
+  if (f.type === "desk") {
+    const dh = h - 42;
+    let out = parts;
+    if (Array.isArray(f.screens)) {
+      out = out.filter((a, i) => i !== 3 && i !== 4);
+      f.screens.forEach((k) => out.push([k * w - 23, dh * 0.2, k * w + 23, dh * 0.26, z + 5, z + 34, "screen"], [k * w - 2, dh * 0.18, k * w + 2, dh * 0.32, z, z + 6, "leg"]));
+    }
+    if (f.printer !== undefined) out.push([f.printer * w - 18, dh * 0.15, f.printer * w + 18, dh * 0.8, z, z + 24, "steel"]);
+    if (f.hutch) out.push([0, 0, 3, dh * 0.4, z, z + 38, "wood"], [w - 3, 0, w, dh * 0.4, z, z + 38, "wood"], [0, 0, w, dh * 0.4, z + 38, z + 41, "wood"]);
+    return out;
+  }
+  return [...parts, ...worktopItems(f, w, h).map((p) => [p[0], p[1], p[2], p[3], z, z + 1, p[4]])];
+}
+
+/** Hob and sink in a plain worktop or island: [x0, y0, x1, y1, material]; the position is 0 (left) to 1 (right). */
+function worktopItems(f, w, h) {
+  if (!["counter", "kitchen_island"].includes(f.type)) return [];
+  const at = (k, len, m) => (f[k] === undefined ? [] : [[f[k] * w - len / 2, h * 0.18, f[k] * w + len / 2, h * 0.7, m]]);
+  return [...at("hob", 50, "screen"), ...at("sink", 45, "steel")];
+}
+
+/** The same options seen from above, on top of the piece's own drawing. */
+function pieceTop(f, w, h, q) {
+  const R = (x0, y0, x1, y1, fill, rx = 2) => `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="${rx}" fill="${fill}"/>`;
+  if (/^(washing_machine|dryer)$/.test(f.type) && isHex(f.color2)) return `${R(0, 0, w, h, q.wood, 0)}<circle cx="${w / 2}" cy="${h / 2}" r="${w * 0.28}" fill="none" stroke="#f4f4f2" stroke-width="3"/>`;
+  if (f.type === "desk") {
+    const dh = h - 42;
+    return (Array.isArray(f.screens) ? f.screens : []).map((k) => R(k * w - 23, dh * 0.15, k * w + 23, dh * 0.27, "#17181b")).join("")
+      + (f.printer !== undefined ? R(f.printer * w - 18, dh * 0.15, f.printer * w + 18, dh * 0.8, q.metal) : "");
+  }
+  return worktopItems(f, w, h).map((p) => R(p[0], p[1], p[2], p[3], p[4] === "screen" ? "#17181b" : q.metal, 4)).join("");
 }
 
 /** Which colours a piece can be given in the editor: [key, label, palette colour it replaces]. */
@@ -3285,7 +3349,9 @@ class Renderer {
       } else if (this.is3d) {
         // Chairs are built as real 3D parts (furniture3dParts), nothing lies flat.
       } else {
-        out.furniture.push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, furnTint(q, f, this.mode()))}</g>`);
+        const own = furnTint(q, f, this.mode());
+        const bare = f.type === "bookshelf" && f.books === false ? { ...own, book: Array(5).fill(own.woodSide2) } : own;
+        out.furniture.push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, bare)}${pieceTop(f, w, h, own)}</g>`);
         const spec = FURNITURE[f.type] || {};
         if (shade && !spec.down && spec.z > 10) {
           // Seen from above, light from the upper left: a soft shadow down and to the right.
@@ -4462,7 +4528,7 @@ class Renderer {
         items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: bands.map((b) => b.svg).join("") });
         return;
       }
-      const parts = furniture3dParts(f.type, w, h, z, q);
+      const parts = pieceParts(f, w, h, z, q);
       if (parts) {
         // The kitchen worktop keeps its sink and hob drawn on top.
         const top = f.type === "kitchen_counter" || f.type === "sink" ? `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>` : "";
@@ -8786,6 +8852,28 @@ class GlowFloorplanCardEditor extends HTMLElement {
     return carEntities(this._hass, rest)[key] || "";
   }
 
+  /** The options of a piece: books, hob and sink, screens, printer, shelves. */
+  _optionFields(f) {
+    const sel = (key, label, opts, now) => `<label>${label}</label><select data-f="${key}">${opts.map(([v, t2]) => `<option value="${v}" ${String(v) === String(now) ? "selected" : ""}>${t2}</option>`).join("")}</select>`;
+    // A position along the piece; one set by hand in the YAML stays in the list.
+    const at = (key, label) => {
+      const opts = [["", "Ingen"], ["0.25", "Til venstre"], ["0.5", "I midten"], ["0.75", "Til højre"]];
+      if (f[key] !== undefined && !opts.some(([v]) => v === String(f[key]))) opts.push([f[key], `${Math.round(f[key] * 100)} %`]);
+      return sel(key, label, opts, f[key] ?? "");
+    };
+    const check = (key, label) => `<label>${label}</label><input type="checkbox" data-f="${key}" ${f[key] ? "checked" : ""}>`;
+    if (f.type === "bookshelf") return sel("books", "Indhold", [["", "Bøger"], ["files", "Mapper"], ["none", "Tom"]], f.books === false ? "none" : f.books || "");
+    if (f.type === "counter" || f.type === "kitchen_island") return at("hob", "Kogeplade") + at("sink", "Vask");
+    if (f.type === "tv_bench") return check("media_wall", "Reolvæg med skærm");
+    if (f.type === "desk") {
+      const now = Array.isArray(f.screens) ? f.screens.join() : "";
+      const opts = [["", "Standard"], ["none", "Ingen"], ["0.5", "1"], ["0.3,0.7", "2"], ["0.2,0.5,0.8", "3"]];
+      if (now && !opts.some(([v]) => v === now)) opts.push([now, `${f.screens.length} (${f.screens.map((k) => `${Math.round(k * 100)} %`).join(", ")})`]);
+      return sel("screens", "Skærme", opts, Array.isArray(f.screens) && !f.screens.length ? "none" : now) + at("printer", "Printer") + check("hutch", "Hylde ovenpå");
+    }
+    return "";
+  }
+
   /** Colour pickers for a piece; colours already used in the home are offered first. */
   _colourFields(f) {
     const fields = furnColourFields(f);
@@ -8808,7 +8896,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
       f.type = inp.value;
       delete f.w;
       delete f.h;
-      delete f.height;
+      for (const k2 of ["height", "books", "hob", "sink", "screens", "printer", "media_wall", "hutch"]) delete f[k2];
     }
     if (key === "w") inp.value ? (f.w = Math.max(10, Number(inp.value))) : delete f.w;
     if (key === "h") inp.value ? (f.h = Math.max(10, Number(inp.value))) : delete f.h;
@@ -8821,6 +8909,10 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "hang") Number(inp.value) > 0 ? (f.hang = Number(inp.value)) : delete f.hang;
     if (key === "shade") inp.value ? (f.shade = inp.value) : delete f.shade;
     if (key === "color") inp.value && inp.value !== "white" ? (f.color = inp.value) : delete f.color;
+    if (key === "books") inp.value ? (f.books = inp.value === "none" ? false : inp.value) : delete f.books;
+    if (["hob", "sink", "printer"].includes(key)) inp.value === "" ? delete f[key] : (f[key] = Number(inp.value));
+    if (key === "screens") inp.value === "" ? delete f.screens : (f.screens = inp.value === "none" ? [] : inp.value.split(",").map(Number));
+    if (key === "media_wall" || key === "hutch") inp.checked ? (f[key] = true) : delete f[key];
     if (key === "color2") inp.value ? (f.color2 = inp.value) : delete f.color2;
     if (key === "strip_at") inp.value === "cabinet" ? delete f.strip_at : (f.strip_at = inp.value);
     if (key === "charging") inp.value.trim() ? (f.charging = inp.value.trim()) : delete f.charging;
@@ -8971,6 +9063,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
             + (spec.lamp === "hang" ? `<label>Højde</label><div class="grid2"><input data-f="hang" type="number" step="5" placeholder="140" value="${f.hang ?? ""}"><span class="hint">underkant over gulv (140 ≈ 1,7 m)</span></div>` : "")
             + (lamp ? `<div class="hint" style="grid-column:1/-1">Tryk på lampen på kortet tænder/slukker den; hold for detaljer.</div>` : "");
         })()}
+        ${this._optionFields(f)}
         ${this._colourFields(f)}
         <label>Drejning</label><select data-f="rotation">${[0, 90, 180, 270].map((r) => `<option value="${r}" ${rot === r ? "selected" : ""}>${r}°</option>`).join("")}${[0, 90, 180, 270].includes(rot) ? "" : `<option value="${rot}" selected>${rot}°</option>`}</select>
         <div class="row">
