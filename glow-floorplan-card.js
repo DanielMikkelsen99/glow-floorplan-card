@@ -416,6 +416,7 @@ const EN = {
   "fx light.stue (valgfri)": "e.g. light.living_room (optional)",
   "Gulvvarme": "Floor heating",
   "Gulv": "Floor",
+  "Gulvfarve": "Floor colour",
   "Intet (ensfarvet)": "None (plain)",
   "Gulvtæppe": "Carpet",
   "Fliser": "Tiles",
@@ -423,6 +424,11 @@ const EN = {
   "Træ (plankegulv)": "Wood (planks)",
   "Sildeben": "Herringbone",
   "Laminat": "Laminate",
+  "Gråt egetræ": "Grey oak",
+  "Mørk marmor": "Dark marble",
+  "Skifer": "Slate",
+  "Lys sten": "Light stone",
+  "Mørkt gulvtæppe": "Dark carpet",
   "Vis navn": "Show name",
   "Område": "Area",
   "Intet": "None",
@@ -519,6 +525,9 @@ const EN = {
   "Tørretumbler": "Dryer",
   "Radiator": "Radiator",
   "Aircondition (vægenhed)": "Air conditioner (wall unit)",
+  "Aircondition (loftrist)": "Air conditioner (ceiling grille)",
+  "Aircondition (vægpanel)": "Air conditioner (wall controller)",
+  "Styringen på væggen. Skærmen viser den indstillede temperatur og lyser blåt, når anlægget køler, og orange, når det varmer. Tryk for detaljer; hold på den for − og + (0,5 °C ad gangen). Bagsiden skal vende mod væggen.": "The controller on the wall. Its screen shows the set temperature and lights up blue while cooling and orange while heating. Tap for details; hold it for − and + (0.5 °C at a time). The back goes against the wall.",
   "Skrivebord m. kontorstol": "Desk with office chair",
   "Skrivebord (uden stol)": "Desk (no chair)",
   "Kontorstol": "Office chair",
@@ -540,6 +549,18 @@ const EN = {
   "Dybde": "Depth",
   "LED i bunden": "LED underneath",
   "Drejning": "Rotation",
+  "1 enhed ≈ 1,2 cm": "1 unit ≈ 1.2 cm",
+  "Indhold": "Contents",
+  "Mapper": "Files",
+  "Tom": "Empty",
+  "Kogeplade": "Hob",
+  "Vask": "Sink",
+  "Til venstre": "On the left",
+  "I midten": "In the middle",
+  "Til højre": "On the right",
+  "Reolvæg med skærm": "Shelf wall with screen",
+  "Skærme": "Screens",
+  "Hylde ovenpå": "Shelf on top",
   "LED-side": "LED side",
   "Automatisk (forside)": "Automatic (front)",
   "Automatisk (hele vejen rundt)": "Automatic (all the way round)",
@@ -554,6 +575,11 @@ const EN = {
   "Radiatoren gløder varmt, når den varmer. Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.": "The radiator glows warm while it heats. Hold it for − and + (0.5 °C at a time); tap for details. The front is the long side facing into the room.",
   "Blæser blå luft, når den køler (rød, når den varmer). Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.": "Blows blue air while it cools (red while it heats). Hold it for − and + (0.5 °C at a time); tap for details. The front is the long side facing into the room.",
   "Farve": "Colour",
+  "Sengetøj": "Bedding",
+  "Sengestel": "Bed frame",
+  "Træ / bordplade": "Wood / worktop",
+  "Standardfarve": "Default colour",
+  "Brug standardfarven": "Use the default colour",
   "Hvid": "White",
   "Sort": "Black",
   "Sølv": "Silver",
@@ -938,7 +964,7 @@ function roomClimates(hass, c, room) {
   if (!room || room.points.length < 3) return [];
   const ids = [];
   const add = (id) => id && domainOf(id) === "climate" && !ids.includes(id) && ids.push(id);
-  (c.furniture || []).forEach((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points) && add(f.entity));
+  (c.furniture || []).forEach((f) => isRoomClimate(f) && pointInPolygon(...furnitureCenter(f), room.points) && add(f.entity));
   (c.devices || []).forEach((d) => d.type !== "label" && pointInPolygon(d.x, d.y, room.points) && add(d.entity));
   const area = hass && hass.entities ? roomArea(hass, room) : null;
   if (area) {
@@ -1291,6 +1317,9 @@ const FURNITURE = {
   tv: { name: "Fjernsyn", w: 120, h: 12, z: 70, tv: true },
   radiator: { name: "Radiator", w: 80, h: 10, z: 60, radiator: true, climate: true },
   air_conditioner: { name: "Aircondition (vægenhed)", w: 85, h: 22, z: 18, ac: true, climate: true },
+  // Ducted air conditioning: the grille in the ceiling, and the controller on the wall (the back, y = 0, against the wall).
+  ac_grille: { name: "Aircondition (loftrist)", w: 85, h: 22, z: 4, ac: "grille", climate: true, fixed: true },
+  ac_panel: { name: "Aircondition (vægpanel)", w: 36, h: 4, z: 36, ac: "panel", climate: true, fixed: true },
   nightstand: { name: "Natbord", w: 42, h: 38, z: 48 },
   bathtub: { name: "Badekar", w: 70, h: 160, z: 50 },
   sink: { name: "Håndvask", w: 55, h: 42, z: 72 },
@@ -1309,6 +1338,7 @@ const FURNITURE = {
   side_table: { name: "Sidebord", w: 40, h: 40, z: 45 },
   bench: { name: "Bænk", w: 110, h: 32, z: 38 },
   desk_simple: { name: "Skrivebord (uden stol)", w: 120, h: 60, z: 60 },
+  multigym: { name: "Multigym", w: 133, h: 117, z: 164, open: true },
   office_chair: { name: "Kontorstol", w: 50, h: 50, z: 82 },
   // Lamps: drawn as fixtures, lit from their own light entity (`light:`).
   // lamp = where it sits (ceiling, hang, floor, table); beam = how the light leaves it.
@@ -1354,6 +1384,15 @@ const FURNITURE = {
   bin_red: { name: "Farligt affald – rød boks", w: 34, h: 26, z: 26, outdoor: "bin", lid: "#d63a2f", box: true, short: "Rød boks" },
 };
 
+/** A piece that heats or cools the room it stands in (a wall controller only shows and sets it). */
+const isRoomClimate = (f) => {
+  const s = FURNITURE[f.type] || {};
+  return !!s.climate && s.ac !== "panel" && !!f.entity;
+};
+
+/** Sits in the ceiling or on the wall: no shadow on the floor. */
+const fixedUp = (spec) => spec.ac === "grille" || spec.ac === "panel";
+
 /** Groups for the furniture list in the editor (lamps first, then furniture by room). */
 const FURNITURE_GROUPS = [
   ["Lamper & lys", ["ceiling_flush", "spot", "spot_rail", "pendant_dome", "pendant_globe", "pendant_cluster", "pendant_bar", "floor_lamp", "table_lamp", "led_strip"]],
@@ -1361,11 +1400,11 @@ const FURNITURE_GROUPS = [
   ["Soveværelse", ["single_bed", "double_bed", "crib", "nightstand", "dresser", "cabinet"]],
   ["Køkken & spisestue", ["kitchen_counter", "counter", "kitchen_island", "fridge", "bar_stool", "dining_table", "bench"]],
   ["Bad & bryggers", ["toilet", "shower", "shower_cabin", "bathtub", "sink", "washbasin", "washing_machine", "dryer"]],
-  ["Varme & køling", ["radiator", "air_conditioner", "wood_stove"]],
+  ["Varme & køling", ["radiator", "air_conditioner", "ac_grille", "ac_panel", "wood_stove"]],
   ["Have & terrasse", ["garden_table", "garden_lounge", "sun_lounger", "parasol", "patio_heater", "awning", "sprinkler"]],
   ["Affald", ["bin_black", "bin_green", "bin_blue", "bin_red"]],
   ["Jul", ["xmas_string", "xmas_icicle"]],
-  ["Kontor & andet", ["desk", "desk_simple", "office_chair", "stairs", "stairs_down"]],
+  ["Kontor & andet", ["desk", "desk_simple", "office_chair", "multigym", "stairs", "stairs_down"]],
   ["Ude & biler", ["wall_updown", "wall_lantern", "car_suv", "car_crossover", "car_compact", "car_coupe_suv", "car_sedan", "car_wagon"]],
 ];
 
@@ -1571,12 +1610,132 @@ const FLOORS = {
   wood: "Træ (plankegulv)",
   herringbone: "Sildeben",
   laminate: "Laminat",
+  greyoak: "Gråt egetræ",
+  marble: "Mørk marmor",
+  slate: "Skifer",
+  stone_light: "Lys sten",
+  terrazzo: "Terrazzo",
+  carpet_dark: "Mørkt gulvtæppe",
 };
 
 const FURN_PALETTE = {
   day: { fur: "#fbfaf8", line: "#bdb6ab", accent: "#e9e5df", soft: "#f6f4f0", wood: "#d2aa7c", metal: "#c9ccd1", side: "#e4e1dc", side2: "#d4d0ca", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#bb9165", woodSide2: "#a98055", fabric: "#e8e4dd", fabricSide: "#d8d3cb", fabricSide2: "#c9c3ba", leg: "#5f5146", linen: "#ffffff", linenSide: "#eceae6", linenSide2: "#dfdcd7", throw: "#8e949d", throwSide: "#7b818a", throwSide2: "#6d737c", pot: "#c98a63", potSide: "#b07650", potSide2: "#9c6744", leaf: "#6f9a5b", leaf2: "#55804a", leaf3: "#8db574", rug: "#cfc6b8", rugEdge: "#b9ae9d", water: ["#bcd9ea", "#a9cbe0", "#98bdd4"], glass: ["#dff0fa", "#cfe6f6", "#bcdcf0", "#a9c8dd"], book: ["#7d8fa6", "#b9785f", "#d7c28f", "#7f9c84", "#a97f9b"] },
   night: { fur: "#5e5851", line: "#7d746a", accent: "#524c46", soft: "#58524c", wood: "#6a5644", metal: "#6b655e", side: "#4b4641", side2: "#413c38", screen: "#1a1a1c", screenEdge: "#3e3b38", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#5b554f", fabricSide: "#4e4944", fabricSide2: "#45403b", leg: "#2c2620", linen: "#6c665f", linenSide: "#5e5852", linenSide2: "#544e48", throw: "#43403c", throwSide: "#393634", throwSide2: "#312f2d", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5a66", "#41505c", "#3a4752"], glass: ["#6c7f8a", "#56697a", "#4c5e6e", "#7d909c"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
 };
+
+/** The average colour of a floor pattern: what a colour of your own takes the place of. */
+function floorTone(pattern) {
+  const c = (pattern.match(/<rect[^>]*fill="#[0-9a-f]{6}"/gi) || []).map((x) => x.slice(-7, -1));
+  if (!c.length) return "#c9a175";
+  return "#" + [0, 2, 4].map((i) => Math.round(c.reduce((n, x) => n + parseInt(x.slice(i, i + 2), 16), 0) / c.length).toString(16).padStart(2, "0")).join("");
+}
+
+/** The pattern of one floor kind out of all of them. */
+function floorPattern(all, u, kind) {
+  const m = new RegExp(`<pattern id="fl-${u}-${kind}"[\\s\\S]*?</pattern>`).exec(all);
+  return m ? m[0] : "";
+}
+
+/** A floor in a colour of your own: boards, joints and veins keep how much lighter or darker they are. */
+function tintFloor(pattern, kind, color, mode) {
+  const lum = (c) => 0.3 * parseInt(c.slice(1, 3), 16) + 0.59 * parseInt(c.slice(3, 5), 16) + 0.11 * parseInt(c.slice(5, 7), 16);
+  const to = mode === "night" ? hexMix(color, "#1c1814", 0.5) : color;
+  const base = Math.max(1, lum(floorTone(pattern)));
+  return pattern
+    .replace(/#[0-9a-f]{6}/gi, (c) => {
+      const k = lum(c) / base;
+      return k > 1 ? hexMix(to, "#ffffff", Math.min(0.75, (k - 1) * 0.6)) : hexMix(to, "#000000", Math.min(0.75, 1 - k));
+    })
+    .replace(`-${kind}"`, `-${kind}-${color.slice(1).toLowerCase()}"`);
+}
+
+/**
+ * A piece's own colours (hex): `color` paints it, `color2` its wood parts or worktop.
+ * Beds paint the bedding, rugs the rug. Without them the palette is used as it is.
+ */
+const isHex = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+function furnTint(q, f, mode) {
+  if ((FURNITURE[f.type] || {}).car || (!isHex(f.color) && !isHex(f.color2) && f.books !== "files")) return q;
+  const night = mode === "night";
+  const shades = (c) => [0, 0.12, 0.22].map((k) => hexMix(night ? hexMix(c, "#1c1814", 0.5) : c, "#000000", k));
+  const o = { ...q };
+  const set = (c, groups) => {
+    const s = shades(c);
+    groups.forEach((g) => g.forEach((k, i) => (o[k] = s[i])));
+  };
+  const wood = [["wood", "woodSide", "woodSide2"]];
+  const linen = ["linen", "linenSide", "linenSide2"];
+  if (isHex(f.color)) {
+    if (/_bed$/.test(f.type)) set(f.color, [["throw", "throwSide", "throwSide2"], linen]);
+    else if (f.type === "rug") set(f.color, [["rug", "rugEdge"]]);
+    else set(f.color, [["fur", "side", "side2"], ["fabric", "fabricSide", "fabricSide2"], ["soft", "accent"], ...(f.type === "fridge" ? [linen] : []), ...(isHex(f.color2) ? [] : wood)]);
+  }
+  if (isHex(f.color2)) set(f.color2, wood);
+  // Ring binders instead of books.
+  if (f.books === "files") o.book = ["#26272a", "#dcd8ce", "#26272a", "#a8362e", "#b99a68"].map((c) => (night ? hexMix(c, "#1c1814", 0.5) : c));
+  return o;
+}
+
+/** The parts of a piece in 3D with its own options (books, hob, screens …) worked in. */
+function pieceParts(f, w, h, z, q) {
+  // A machine under a worktop: body, slab and the round door in front.
+  if (/^(washing_machine|dryer)$/.test(f.type) && isHex(f.color2)) return [[0, 0, w, h - 2, 0, z + 1, "box"], [0, 0, w, h, z + 1, z + 5, "wood"], [w * 0.18, h - 2, w * 0.82, h - 1, 14, z - 18, "screen"]];
+  const parts = furniture3dParts(f.type, w, h, z, q);
+  if (!parts) return parts;
+  if (f.type === "bookshelf" && f.books === false) return parts.filter((p) => !/^book/.test(p[6]));
+  // A bath with a coloured panel, and a basin on a wooden cabinet.
+  if (f.type === "bathtub" && isHex(f.color)) return parts.map((a, i) => (i ? a : [...a.slice(0, 6), "box"]));
+  if (f.type === "sink" && isHex(f.color2)) return [[0, 0, w, h - 1, 22, z - 6, "wood"], [0, 0, w, h, z - 6, z, "white"]];
+  // The worktop colour of a dining table is its top only; the chairs keep the main colour.
+  if (f.type === "dining_table" && isHex(f.color2)) return parts.map((a, i) => (i > 4 && a[6] !== "leg" ? [...a.slice(0, 6), "fabric"] : a));
+  if (f.type === "tv_bench" && f.media_wall) {
+    // Open shelves above the bench with the screen between them.
+    const T = z + 90;
+    return [...parts, [0, 0, w, 3, z, T, "wood"], [0, 3, w, h, T - 3, T, "wood"], [0, 3, w, h, T - 32, T - 29, "wood"],
+      ...[0, 0.25, 0.5, 0.75].map((k) => [k * w, 3, k * w + 3, h, T - 29, T - 3, "wood"]), [w - 3, 3, w, h, T - 29, T - 3, "wood"], [w * 0.27, 3, w * 0.75, 6, z + 8, T - 36, "screen"]];
+  }
+  if (f.type === "desk") {
+    const dh = h - 42;
+    let out = parts;
+    if (Array.isArray(f.screens)) {
+      out = out.filter((a, i) => i !== 3 && i !== 4);
+      f.screens.forEach((k) => out.push([k * w - 23, dh * 0.2, k * w + 23, dh * 0.26, z + 5, z + 34, "screen"], [k * w - 2, dh * 0.18, k * w + 2, dh * 0.32, z, z + 6, "leg"]));
+    }
+    if (f.printer !== undefined) out.push([f.printer * w - 18, dh * 0.15, f.printer * w + 18, dh * 0.8, z, z + 24, "steel"]);
+    if (f.hutch) out.push([0, 0, 3, dh * 0.4, z, z + 38, "wood"], [w - 3, 0, w, dh * 0.4, z, z + 38, "wood"], [0, 0, w, dh * 0.4, z + 38, z + 41, "wood"]);
+    return out;
+  }
+  return [...parts, ...worktopItems(f, w, h).map((p) => [p[0], p[1], p[2], p[3], z, z + 1, p[4]])];
+}
+
+/** Hob and sink in a plain worktop or island: [x0, y0, x1, y1, material]; the position is 0 (left) to 1 (right). */
+function worktopItems(f, w, h) {
+  if (!["counter", "kitchen_island"].includes(f.type)) return [];
+  const at = (k, len, m) => (f[k] === undefined ? [] : [[f[k] * w - len / 2, h * 0.18, f[k] * w + len / 2, h * 0.7, m]]);
+  return [...at("hob", 50, "screen"), ...at("sink", 45, "steel")];
+}
+
+/** The same options seen from above, on top of the piece's own drawing. */
+function pieceTop(f, w, h, q) {
+  const R = (x0, y0, x1, y1, fill, rx = 2) => `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="${rx}" fill="${fill}"/>`;
+  if (/^(washing_machine|dryer)$/.test(f.type) && isHex(f.color2)) return `${R(0, 0, w, h, q.wood, 0)}<circle cx="${w / 2}" cy="${h / 2}" r="${w * 0.28}" fill="none" stroke="#f4f4f2" stroke-width="3"/>`;
+  if (f.type === "desk") {
+    const dh = h - 42;
+    return (Array.isArray(f.screens) ? f.screens : []).map((k) => R(k * w - 23, dh * 0.15, k * w + 23, dh * 0.27, "#17181b")).join("")
+      + (f.printer !== undefined ? R(f.printer * w - 18, dh * 0.15, f.printer * w + 18, dh * 0.8, q.metal) : "");
+  }
+  return worktopItems(f, w, h).map((p) => R(p[0], p[1], p[2], p[3], p[4] === "screen" ? "#17181b" : q.metal, 4)).join("");
+}
+
+/** Which colours a piece can be given in the editor: [key, label, palette colour it replaces]. */
+function furnColourFields(f) {
+  const s = FURNITURE[f.type] || {};
+  if (s.car || s.lamp || s.xmas || s.outdoor || s.climate || (s.flat && f.type !== "rug") || /^(tv|plant|shower|shower_cabin|washbasin)$/.test(f.type)) return [];
+  if (/_bed$/.test(f.type)) return [["color", "Sengetøj", "throw"], ["color2", "Sengestel", "wood"]];
+  if (f.type === "rug") return [["color", "Farve", "rug"]];
+  if (/^(sofa.*|armchair|cabinet|fridge|bar_stool|toilet|bathtub|garden_lounge|office_chair|multigym|stairs|stairs_down)$/.test(f.type)) return [["color", "Farve", "fur"]];
+  return [["color", "Farve", "fur"], ["color2", "Træ / bordplade", "wood"]];
+}
 
 /** Colours for a 3D furniture part by material. */
 function partColors(kind, q) {
@@ -1914,6 +2073,31 @@ function furniture3dParts(type, w, h, z, q) {
       legs(0, 0, w, h, z - 4, 4, 3);
       add(4, 4, w - 4, h - 4, 10, 12, "wood");
       return P;
+    case "multigym": {
+      // A power rack with steel front uprights, bar, plates and weight stack; the front is y = h.
+      const [a, b, m, F, T] = [18, w - 12, h * 0.4, h - 8, z - 6];
+      const post = (x, y, c) => add(x, y, x + 6, y + 6, 4, T, c);
+      for (const x of [a, b - 6]) {
+        add(x, 0, x + 6, h, 0, 4, "box");
+        add(x, 0, x + 6, h, T, T + 6, "box");
+        post(x, 0, "box");
+        post(x, m, "box");
+        post(x, F, "steel");
+      }
+      add(a + 6, 0, b - 6, 6, T, T + 6, "box");
+      add(a + 6, m, b - 6, m + 6, T, T + 6, "box");
+      add(a + 6, 0, b - 6, 6, 0, 4, "box");
+      add(a + 6, h * 0.55, b - 6, h * 0.72, 0, 1.5, "box");
+      add(a - 14, h * 0.62, w * 0.36, h * 0.62 + 3, 116, 119, "steel");
+      add(w * 0.36, h * 0.62 - 1, w * 0.68, h * 0.62 + 4, 115, 120, "box");
+      add(w * 0.68, h * 0.62, w, h * 0.62 + 3, 116, 119, "steel");
+      add(a - 13, h * 0.12, a - 1, h * 0.36, 14, 42, "screen");
+      add(a - 9, h * 0.13, a - 1, h * 0.35, 56, 82, "screen");
+      add(b - 26, 9, b - 9, m - 5, 4, 62, "screen");
+      add(b - 23, 14, b - 21, 16, 62, T, "steel");
+      add(b - 14, 14, b - 12, 16, 62, T, "steel");
+      return P;
+    }
     case "desk_simple":
       add(0, 0, w, h, z - 3, z, "wood");
       legs(0, 0, w, h, z - 3, 3, 2);
@@ -2034,11 +2218,45 @@ function floorPatterns(u, mode) {
     boards("wood", 360, 16, 6, 90, 210, oak, 11),
     herringbone(),
     boards("laminate", 400, 16, 4, 160, 260, lam, 13),
+    (() => {
+      // Dark marble in large tiles with light veins.
+      const rnd = seeded(21), S = 66, k = 3;
+      const tones = n ? ["#2b2a2b", "#302f30", "#272627"] : ["#4a494b", "#525153", "#424143"];
+      let b = "";
+      for (let i = 0; i < k; i++)
+        for (let j = 0; j < k; j++) {
+          b += `<rect x="${i * S}" y="${j * S}" width="${S}" height="${S}" fill="${tones[Math.floor(rnd() * 3)]}"/>`;
+          for (let v = 0; v < 6; v++) {
+            const x = i * S + 4 + rnd() * (S - 34), y = j * S + 6 + rnd() * (S - 22), l = 12 + rnd() * 18;
+            b += `<path d="M${x.toFixed(1)} ${y.toFixed(1)} q${(l * 0.4).toFixed(1)} ${(rnd() * 9 - 2).toFixed(1)} ${l.toFixed(1)} ${(rnd() * 11).toFixed(1)}" stroke="#d8d2ca" stroke-opacity="${(n ? 0.1 : 0.18) + rnd() * 0.16}" stroke-width="${(0.5 + rnd()).toFixed(1)}" fill="none"/>`;
+          }
+        }
+      for (let i = 0; i <= k; i++) b += `<path d="M${i * S} 0 V${k * S} M0 ${i * S} H${k * S}" stroke="${n ? "#171617" : "#2c2b2c"}" stroke-width="1.2"/>`;
+      return pat("marble", S * k, S * k, b);
+    })(),
+    pat("carpet_dark", 6, 6, `<rect width="6" height="6" fill="${n ? "#2b2826" : "#57514c"}"/><circle cx="1.5" cy="1.5" r="0.9" fill="rgba(255,255,255,0.06)"/><circle cx="4.5" cy="4.5" r="0.9" fill="rgba(0,0,0,0.14)"/>`),
+    boards("greyoak", 360, 16, 6, 110, 240, n ? ["#51473d", "#4b4238", "#574c42", "#473e35"] : ["#ab9882", "#a28f79", "#b4a18b", "#998671"], 17),
+    tiles("stone_light", 66, n ? ["#5b5855", "#585552", "#5e5b58"] : ["#c9c7c3", "#c6c4c0", "#cccac6"], n ? "#4a4744" : "#b3b0ab", 9, 1),
+    tiles("slate", 50, n ? ["#33302f", "#373433", "#302d2c"] : ["#5e5a5a", "#645f5f", "#585454"], n ? "#211f1e" : "#474343", 9, 1.4),
+    (() => {
+      // White terrazzo with black flecks.
+      const rnd = seeded(33);
+      let b = `<rect width="90" height="90" fill="${n ? "#625d57" : "#e6e5e2"}"/>`;
+      for (let i = 0; i < 230; i++) b += `<circle cx="${(1 + rnd() * 88).toFixed(1)}" cy="${(1 + rnd() * 88).toFixed(1)}" r="${(0.4 + rnd() * 0.8).toFixed(1)}" fill="${n ? "#25221f" : "#3a3a3c"}" fill-opacity="0.75"/>`;
+      return pat("terrazzo", 90, 90, b);
+    })(),
   ].join("");
 }
 
+/** Pieces that can be given another height (`height`); lamps, cars and flat or hanging pieces have their own. */
+function hasHeight(f) {
+  const s = FURNITURE[f.type];
+  return !!s && s.z > 3 && f.type !== "toilet" && !["lamp", "car", "xmas", "outdoor", "climate", "flat", "down"].some((k) => s[k]);
+}
+
 function furnitureSize(f) {
-  const spec = FURNITURE[f.type] || { w: 80, h: 60, z: 40 };
+  let spec = FURNITURE[f.type] || { w: 80, h: 60, z: 40 };
+  if (Number(f.height) > 0 && hasHeight(f)) spec = { ...spec, z: Number(f.height) };
   return [Number(f.w) || spec.w, Number(f.h) || spec.h, spec];
 }
 
@@ -2186,6 +2404,13 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       out.push(`<circle cx="${w / 2}" cy="10" r="4" fill="${q.fur}"/>`);
       break;
     }
+    case "ac_grille":
+      out.push(`<rect width="${w}" height="${h}" rx="1" fill="#2b2d30" stroke="#f4f5f6" stroke-width="2"/>`);
+      for (const k of [0.2, 0.4, 0.6, 0.8]) out.push(`<path d="M2 ${h * k} H${w - 2}" stroke="#f4f5f6" stroke-width="1.6"/>`);
+      break;
+    case "ac_panel":
+      out.push(`<rect width="${w}" height="${h}" rx="2" fill="#fbfbfa" stroke="#7d8289" stroke-width="1.5"/><rect x="${w * 0.2}" y="${h * 0.25}" width="${w * 0.6}" height="${h * 0.5}" fill="#3d5a50"/>`);
+      break;
     case "air_conditioner": {
       // Seen from above: a white wall unit with its air outlet along the front.
       out.push(R(0, 0, w, h, "#f4f5f6", 5));
@@ -2318,6 +2543,11 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       out.push(C(w / 2, h / 2, 2.5, q.leg));
       break;
     case "side_table":
+    case "multigym":
+      // Seen from above: the frame, the bar across it and the weight stack.
+      out.push(R(18, 0, 6, h, q.metal, 1), R(w - 18, 0, 6, h, q.metal, 1), R(24, 0, w - 42, 6, q.metal, 1), R(24, h * 0.4, w - 42, 6, q.metal, 1));
+      out.push(R(4, h * 0.62, w - 4, 4, q.metal, 2), R(5, h * 0.12, 12, h * 0.24, q.screen, 3), R(w - 38, 9, 17, h * 0.4 - 14, q.screen, 2));
+      break;
     case "bench":
     case "desk_simple":
       out.push(R(0, 0, w, h, q.wood, 3));
@@ -2538,6 +2768,7 @@ const STYLES = `
   .wrap { position: relative; width: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   .wrap svg.plan { display: block; width: 100%; height: auto; }
   .layer { position: absolute; inset: 0; pointer-events: none; }
+  .wrap.turn.zoomed { touch-action: none; }
   .wrap.turn { touch-action: pan-y; overflow: hidden; cursor: grab; }
   .compass { position: absolute; left: 8px; bottom: 8px; pointer-events: none; line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
   .compass .cbg { fill: rgba(255,255,255,.85); stroke: rgba(0,0,0,.12); }
@@ -2719,6 +2950,7 @@ class Renderer {
       if (Math.abs(ax - bx) < 1) obstacles.push([ax - th, Math.min(ay, by), ax + th, Math.max(ay, by)]);
       else if (Math.abs(ay - by) < 1) obstacles.push([Math.min(ax, bx), ay - th, Math.max(ax, bx), ay + th]);
     }
+    const wallCount = obstacles.length;
     const rectsOf = (f, dx, dy) => {
       const [w, h, spec] = furnitureSize(f);
       const parts = furniture3dParts(f.type, w, h, spec.z, q);
@@ -2740,13 +2972,15 @@ class Renderer {
         out.push(f);
         continue;
       }
+      // An air conditioner hangs above the furniture: only walls move it, and it is in nobody's way.
+      const block = fs.ac ? obstacles.slice(0, wallCount) : obstacles;
       let dx = 0;
       let dy = 0;
       for (let it = 0; it < 16; it++) {
         const mine = rectsOf(f, dx, dy);
         let hit = null;
         for (const r of mine) {
-          for (const o of obstacles) {
+          for (const o of block) {
             const ox = Math.min(r[2], o[2]) - Math.max(r[0], o[0]);
             const oy = Math.min(r[3], o[3]) - Math.max(r[1], o[1]);
             if (ox > 0.5 && oy > 0.5) {
@@ -2767,7 +3001,7 @@ class Renderer {
         f.y += dy;
       }
       out.push(f);
-      if (f.type !== "stairs_down") obstacles.push(...rectsOf(f, 0, 0));
+      if (f.type !== "stairs_down" && !fs.ac) obstacles.push(...rectsOf(f, 0, 0));
     }
     return out;
   }
@@ -3022,7 +3256,9 @@ class Renderer {
         <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
         <stop offset="1" stop-color="#000" stop-opacity="${this.mode() === "night" ? 0.32 : 0.2}"/>
       </linearGradient>`);
-    out.defs.push(floorPatterns(u, this.mode()));
+    const floorAll = floorPatterns(u, this.mode());
+    out.defs.push(floorAll);
+    const floorOwn = new Set();
     {
       // Small screen-space textures for 3D furniture: woven fabric and wood grain.
       const n = this.mode() === "night";
@@ -3053,8 +3289,15 @@ class Renderer {
       // Walls are drawn separately (same geometry as in 3D), so floors get only a hairline.
       out.floor.push(`<polygon points="${pts}" fill="url(#f-${u})" stroke="${p.floorB}" stroke-width="1.5" stroke-linejoin="miter"/>`);
       const mat = roomFloor(r, c.floor_default);
+      const own = isHex(r.floor_color) ? r.floor_color.toLowerCase() : null;
+      if (own && !mat) out.floor.push(`<polygon points="${pts}" fill="${this.mode() === "night" ? hexMix(own, "#1c1814", 0.5) : own}" pointer-events="none"/>`);
       if (mat) {
-        out.floor.push(`<polygon points="${pts}" fill="url(#fl-${u}-${mat})" pointer-events="none"/>`);
+        const id = own ? `${mat}-${own.slice(1)}` : mat;
+        if (own && !floorOwn.has(id)) {
+          floorOwn.add(id);
+          out.defs.push(tintFloor(floorPattern(floorAll, u, mat), mat, own, this.mode()));
+        }
+        out.floor.push(`<polygon points="${pts}" fill="url(#fl-${u}-${id})" pointer-events="none"/>`);
         // A soft sheen across the floor, as if from the windows.
         out.floor.push(`<polygon points="${pts}" fill="url(#fs-${u})" pointer-events="none"/>`);
       }
@@ -3097,7 +3340,7 @@ class Renderer {
         out.tvlight.push(`<g transform="${t}"><g class="tvflick"><polygon points="${cone}" fill="url(#tvl-${u})" filter="url(#cs-${u})"/></g>`
           + `<g class="tvtint"><polygon points="${cone}" fill="url(#tvw-${u})" filter="url(#cs-${u})"/></g></g>`);
       }
-      if (f.type === "air_conditioner" && f.entity && (isCooling(this.st(f.entity)) || isHeating(this.st(f.entity)))) {
+      if (/^(air_conditioner|ac_grille)$/.test(f.type) && f.entity && (isCooling(this.st(f.entity)) || isHeating(this.st(f.entity)))) {
         // Cold (or warm) air blowing into the room from the front of the unit.
         const cold = isCooling(this.st(f.entity));
         const R2 = Math.max(70, w);
@@ -3141,11 +3384,13 @@ class Renderer {
       }
       if (fspec.flat) {
         // Rugs lie flat on the floor in both views, under everything else.
-        (this.is3d ? out.furnitureFloor : out.rugs).push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
+        (this.is3d ? out.furnitureFloor : out.rugs).push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, furnTint(q, f, this.mode()))}</g>`);
       } else if (this.is3d) {
         // Chairs are built as real 3D parts (furniture3dParts), nothing lies flat.
       } else {
-        out.furniture.push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
+        const own = furnTint(q, f, this.mode());
+        const bare = f.type === "bookshelf" && f.books === false ? { ...own, book: Array(5).fill(own.woodSide2) } : own;
+        out.furniture.push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, bare)}${pieceTop(f, w, h, own)}</g>`);
         const spec = FURNITURE[f.type] || {};
         if (shade && !spec.down && spec.z > 10) {
           // Seen from above, light from the upper left: a soft shadow down and to the right.
@@ -3160,7 +3405,7 @@ class Renderer {
     const blockers = c.furniture
       .map((f) => {
         const [w, h, spec] = furnitureSize(f);
-        if (spec.flat || spec.down || spec.tv || spec.lamp || !(spec.z > 8)) return null;
+        if (spec.flat || spec.down || spec.tv || spec.lamp || spec.open || !(spec.z > 8)) return null;
         const corners = furnitureCorners(f, w, h);
         const cxf = corners.reduce((a2, p2) => a2 + p2[0], 0) / 4;
         const cyf = corners.reduce((a2, p2) => a2 + p2[1], 0) / 4;
@@ -4263,9 +4508,9 @@ class Renderer {
     }
     items.push(...this.coverItems3d(t));
 
-    const q = P.q;
-    const furnCol = { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
     const drawOne = (f) => {
+      const q = furnTint(P.q, f, this.mode());
+      const furnCol = { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
       const [w, h, spec] = furnitureSize(f);
       const z = spec.z;
       const [cx, cy] = [f.x + w / 2, f.y + h / 2];
@@ -4304,8 +4549,9 @@ class Renderer {
         items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: this.plant3d(f, w, h, z, q) });
         return;
       }
-      cast.push(shadowOf(furnitureCorners(f, w, h), z));
-      contact.push(`<polygon points="${furnitureCorners(f, w, h).map((c) => c.join(",")).join(" ")}"/>`);
+      // An open frame lets the light through: only a short shadow at its foot.
+      if (!fixedUp(spec)) cast.push(shadowOf(furnitureCorners(f, w, h), spec.open ? 20 : z));
+      if (!fixedUp(spec)) contact.push(`<polygon points="${furnitureCorners(f, w, h).map((c) => c.join(",")).join(" ")}"/>`);
       if (spec.stairs) {
         // Real steps: each band is a little higher than the one in front of it.
         const n = Math.max(3, Math.round(h / 22));
@@ -4321,7 +4567,7 @@ class Renderer {
         items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: bands.map((b) => b.svg).join("") });
         return;
       }
-      const parts = furniture3dParts(f.type, w, h, z, q);
+      const parts = pieceParts(f, w, h, z, q);
       if (parts) {
         // The kitchen worktop keeps its sink and hob drawn on top.
         const top = f.type === "kitchen_counter" || f.type === "sink" ? `<g transform="${v.matrix(z)}"><g transform="${furnitureTransform(f, w, h)}">${furnitureDrawing(f.type, w, h, q, "top")}</g></g>` : "";
@@ -4346,7 +4592,44 @@ class Renderer {
         const col = isCooling(st2) ? { top: "#e6f3ff", side: "#d3e9ff", side2: "#bcdcfb", edge: "#7aa6cf" } : isHeating(st2) ? { top: "#fff0e6", side: "#ffe0cc", side2: "#f6cdb2", edge: "#c99a7c" } : { top: "#f6f7f8", side: "#e6e8eb", side2: "#d5d8dc", edge: "#98a0a8" };
         const z1 = v.wallH * 0.95;
         const z0 = Math.max(0, z1 - Math.max(10, z));
-        items.push({ d: v.depth(cx, cy), foot: corners, z: z1, svg: this.prism(corners, z0, z1, col) });
+        if (spec.ac === "panel") {
+          const F = this.panelFace(f, w, h, v);
+          const on = st2 && !["off", "unavailable", "unknown"].includes(st2.state);
+          const lcd = isCooling(st2) ? "#8fd0ff" : isHeating(st2) ? "#ffb066" : on ? "#a9dfae" : "#8d9a8c";
+          const ink = on ? "#1d2b33" : "#5d685d";
+          const a = (st2 && st2.attributes) || {};
+          const deg = on && a.temperature != null ? a.temperature : a.current_temperature;
+          const btn = (x, y) => `<rect x="${x}" y="${y}" width="20" height="8" rx="3" fill="#e3e6e9" stroke="#b4bac0" stroke-width="1"/>`;
+          const face = `<rect width="100" height="100" rx="7" fill="#fafafa" stroke="#8b9198" stroke-width="2"/><rect x="4" y="4" width="92" height="92" rx="5" fill="none" stroke="#e2e5e8" stroke-width="1.5"/>`
+            + `<rect x="41" y="7" width="18" height="2.5" rx="1" fill="#9aa1a8"/><rect x="20" y="13" width="60" height="38" rx="2" fill="${lcd}" stroke="#4a5157" stroke-width="2"/>`
+            + (deg != null ? `<text x="50" y="42" text-anchor="middle" font-family="Consolas,monospace" font-weight="700" font-size="28" fill="${ink}">${Math.round(deg)}°</text>` : "")
+            + btn(9, 58) + btn(9, 70) + btn(9, 82) + btn(71, 58) + btn(71, 70) + btn(71, 82)
+            + `<circle cx="50" cy="74" r="16" fill="#eceef0" stroke="#a5acb3" stroke-width="1.5"/><circle cx="50" cy="74" r="6.5" fill="#fff" stroke="#a5acb3" stroke-width="1.5"/>`;
+          const white = { top: "#ffffff", side: "#e6e8ea", side2: "#d3d7da", edge: "#9aa1a8" };
+          const plate = F.flat ? "" : this.prism(corners, F.zb, F.zt, white);
+          overhead.push({ d: v.depth(cx, cy), z: F.zt, svg: `${plate}<g transform="${F.matrix}">${face}</g>` });
+          return;
+        }
+        if (spec.ac === "grille") {
+          // Flat slats in the ceiling, above everything in the room.
+          const band = (a, b, z2, c) => this.prism([[0, a * h], [w, a * h], [w, b * h], [0, b * h]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly)), z1 - 2, z2, c);
+          const dark = { top: "#2b2d30", side: "#2b2d30", side2: "#232528", edge: col.edge };
+          overhead.push({ d: v.depth(cx, cy), z: z1, svg: band(0, 1, z1, dark) + [0.06, 0.26, 0.46, 0.66, 0.86].map((a) => band(a, a + 0.09, z1 + 0.5, col)).join("") });
+          return;
+        }
+        // Drawn over the furniture standing under it, otherwise in its place among walls and furniture.
+        const bb = (g) => {
+          const c = furnitureCorners(g, ...furnitureSize(g));
+          return [0, 1].flatMap((k) => [Math.min(...c.map((p2) => p2[k])), Math.max(...c.map((p2) => p2[k]))]);
+        };
+        const me = bb(f);
+        const under = this.c.furniture.some((g) => {
+          const gs = FURNITURE[g.type] || {};
+          if (g === f || gs.flat || gs.lamp || gs.ac || gs.down) return false;
+          const o = bb(g);
+          return Math.min(me[1], o[1]) - Math.max(me[0], o[0]) > 1 && Math.min(me[3], o[3]) - Math.max(me[2], o[2]) > 1;
+        });
+        (under ? overhead : items).push({ d: v.depth(cx, cy), foot: corners, z: z1, svg: this.prism(corners, z0, z1, col) });
         return;
       }
       if (spec.radiator) {
@@ -4408,7 +4691,7 @@ class Renderer {
       <g pointer-events="none">${ordered.map((i) => i.svg).join("")}</g>
       <g pointer-events="none">${overhead.sort((a, b) => a.z - b.z || a.d - b.d).map((i) => i.svg).join("")}</g>
       <g>${this.lampHits3d()}</g>
-      <g pointer-events="none" style="paint-order:stroke" stroke="${night ? "rgba(20,24,34,.55)" : "rgba(255,255,255,.75)"}" stroke-width="5">${labels}</g>
+      <g pointer-events="none" style="paint-order:stroke" stroke="${night ? "rgba(20,24,34,.55)" : "rgba(255,255,255,.75)"}" stroke-width="${((this.c.label_size || 28) * 5) / 28}">${labels}</g>
     </svg>`;
   }
 
@@ -4617,7 +4900,7 @@ class Renderer {
         if (isTempState(s) && !isNaN(parseFloat(s.state))) return { t: parseFloat(s.state), unit: s.attributes.unit_of_measurement };
       }
     }
-    const climates = [room.heating, ...this.c.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)];
+    const climates = [room.heating, ...this.c.furniture.filter((f) => isRoomClimate(f) && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)];
     for (const id of climates) {
       const s = this.st(id);
       if (s && s.attributes.current_temperature !== undefined && s.attributes.current_temperature !== null) return { t: Number(s.attributes.current_temperature), unit: (this.hass && this.hass.config && this.hass.config.unit_system && this.hass.config.unit_system.temperature) || "°C" };
@@ -5332,6 +5615,7 @@ class Renderer {
       shapes = lampHeads(f, w, h, this.ceil(), this.lampBase(f)).map((hd) => `<circle cx="${hd.lx}" cy="${hd.ly}" r="${Math.max(18, hd.r + 8)}"/>`).join("");
       if (f.type === "spot_rail" || f.type === "pendant_cluster") shapes += `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
     } else if ((FURNITURE[f.type] || {}).xmas) shapes = `<rect x="-10" y="-16" width="${w + 20}" height="${h + 32}"/>`;
+    else if (f.type === "ac_panel") shapes = `<rect x="-10" y="-14" width="${w + 20}" height="${h + 28}"/>`;
     else shapes = `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
     return `<g class="room-hit" data-lamp="${i}" fill="transparent" transform="${furnitureTransform(f, w, h)}">${shapes}</g>`;
   }
@@ -5784,6 +6068,25 @@ class Renderer {
     return out;
   }
 
+  /** The controller's face on the side towards the viewer: upright on the wall, flat when seen from above. */
+  panelFace(f, w, h, v) {
+    const zt = v.wallH + 8, zb = zt - w;
+    const at = (lx, ly, z2) => v.proj(...furnitureLocalToWorld(f, w, h, lx, ly), z2);
+    const dep = (ly) => v.depth(...furnitureLocalToWorld(f, w, h, w / 2, ly));
+    const y0 = dep(h) >= dep(0) ? h : 0;
+    let A = at(0, y0, zt), B = at(w, y0, zt), C = at(0, y0, zb);
+    if (A[0] > B[0]) { [A, B] = [B, A]; C = at(w, y0, zb); }
+    const det = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]));
+    const [mx, my] = at(w / 2, h / 2, zt);
+    const flat = det < w * w * 0.15 && Math.abs(C[1] - A[1]) < w * 0.35;
+    if (flat) { const s = w * 0.5; A = [mx - s, my - s]; B = [mx + s, my - s]; C = [mx - s, my + s]; }
+    const n = (x) => x.toFixed(4);
+    const e = [B[0] - A[0], B[1] - A[1]], g = [C[0] - A[0], C[1] - A[1]];
+    const pad = 0.15;
+    const pt = (a, b) => [A[0] + e[0] * a + g[0] * b, A[1] + e[1] * a + g[1] * b];
+    return { zt, zb, flat, matrix: `matrix(${n(e[0] / 100)} ${n(e[1] / 100)} ${n(g[0] / 100)} ${n(g[1] / 100)} ${n(A[0])} ${n(A[1])})`, pts: [pt(-pad, -pad), pt(1 + pad, -pad), pt(1 + pad, 1 + pad), pt(-pad, 1 + pad)] };
+  }
+
   /** Tap targets for lamps and LED pieces in 3D, drawn where they appear on screen. */
   lampHits3d() {
     if (this.edit) return "";
@@ -5814,6 +6117,15 @@ class Renderer {
         [[-14, -14], [w + 14, -14], [w + 14, h + 14], [-14, h + 14]].forEach(([lx, ly]) => {
           const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
           pts.push(v.proj(x, y, zTop + 6), v.proj(x, y, zTop - 30));
+        });
+      } else if (spec.ac === "panel") {
+        pts.push(...this.panelFace(f, w, h, v).pts);
+      } else if (spec.ac) {
+        // Hangs up on the wall: the target belongs there, not on the floor below it.
+        const zTop = v.wallH * 0.95;
+        [[-5, -5], [w + 5, -5], [w + 5, h + 5], [-5, h + 5]].forEach(([lx, ly]) => {
+          const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
+          pts.push(v.proj(x, y, zTop + 2), v.proj(x, y, Math.max(0, zTop - (spec.ac === "grille" ? spec.z : Math.max(10, spec.z)))));
         });
       } else furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(v.proj(x, y, 0), v.proj(x, y, spec.z)));
       out += `<polygon class="room-hit" data-lamp="${i}" fill="transparent" points="${hull(pts).map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
@@ -6239,7 +6551,7 @@ class GlowFloorplanCard extends HTMLElement {
     const tlb = this._tlButton();
     const plan = (bar, style) => `<div class="outer">
           ${bar ? `<div class="toolbar">${bar}</div>` : ""}
-          <div class="wrap${turnable ? " turn" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
+          <div class="wrap${turnable ? " turn" : ""}${turnable && this._zoom && this._zoom.z > 1.01 ? " zoomed" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
             <div class="zoom" style="${this._zoomCss(turnable)}">
               ${r.svg()}
               ${this._tlOverlay(r, fr)}
@@ -6354,7 +6666,8 @@ class GlowFloorplanCard extends HTMLElement {
   /**
    * One finger (or the mouse) dragged sideways turns the house; two fingers
    * pinch to zoom, move to pan and twist to turn. A vertical swipe still
-   * scrolls the page. Ctrl + wheel (and a trackpad pinch) zooms on desktop.
+   * scrolls the page. Zoomed in, one finger (or the mouse) moves the plan
+   * instead, and Shift + drag turns it. Ctrl + wheel (and a trackpad pinch) zooms on desktop.
    * The angle is remembered per dashboard; the ⟲ button resets it.
    */
   _bindTurn(wrap) {
@@ -6365,6 +6678,7 @@ class GlowFloorplanCard extends HTMLElement {
     const applyZoom = () => {
       const el = zoomEl();
       if (el) el.style.transform = this._zoomCss(true).replace("transform:", "");
+      wrap.classList.toggle("zoomed", !!this._zoom && this._zoom.z > 1.01);
     };
     const defAngle = () => {
       const o = this._config.view_3d || {};
@@ -6389,6 +6703,12 @@ class GlowFloorplanCard extends HTMLElement {
       const [a, b] = [...pts.values()];
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(b.y - a.y, b.x - a.x) };
     };
+    // Samsung Internet zooms the page on a pinch whatever touch-action says: claim those touches.
+    const claim = (ev) => {
+      if (ev.cancelable && (ev.touches.length > 1 || (ev.type === "touchmove" && wrap.classList.contains("zoomed")))) ev.preventDefault();
+    };
+    wrap.addEventListener("touchstart", claim, { passive: false });
+    wrap.addEventListener("touchmove", claim, { passive: false });
     wrap.addEventListener("pointerdown", (ev) => {
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const rect = wrap.getBoundingClientRect();
@@ -6413,7 +6733,18 @@ class GlowFloorplanCard extends HTMLElement {
       if (g.kind === "maybe") {
         const dx = ev.clientX - g.x0;
         const dy = ev.clientY - g.y0;
-        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (g.zoom.z > 1.01 && !ev.shiftKey) {
+          if (Math.hypot(dx, dy) > 6) {
+            g.kind = "pan";
+            this._turning = true;
+            wrap.classList.add("dragging");
+            try {
+              wrap.setPointerCapture(ev.pointerId);
+            } catch (e) {
+              /* ignore */
+            }
+          }
+        } else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           g.kind = "turn";
           this._turning = true;
           wrap.classList.add("dragging");
@@ -6424,7 +6755,12 @@ class GlowFloorplanCard extends HTMLElement {
           }
         } else if (Math.abs(dy) > 10) g.kind = "scroll";
       }
-      if (g.kind === "turn") {
+      if (g.kind === "pan") {
+        this._gestureAt = Date.now();
+        this._zoom = { z: g.zoom.z, tx: g.zoom.tx + ev.clientX - g.x0, ty: g.zoom.ty + ev.clientY - g.y0 };
+        this._clampZoom(g.rect.width, g.rect.height);
+        applyZoom();
+      } else if (g.kind === "turn") {
         this._gestureAt = Date.now();
         this._angle = (((g.angle + (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
         redraw();
@@ -6449,9 +6785,13 @@ class GlowFloorplanCard extends HTMLElement {
     const end = (ev) => {
       if (!pts.has(ev.pointerId)) return;
       pts.delete(ev.pointerId);
-      if (g && (g.kind === "turn" || g.kind === "pinch")) this._gestureAt = Date.now();
+      if (g && (g.kind === "turn" || g.kind === "pinch" || g.kind === "pan")) this._gestureAt = Date.now();
       if (pts.size) {
-        if (g && g.kind === "pinch") g = { kind: "done" }; // one finger left: stop, no turning
+        if (g && g.kind === "pinch") {
+          // One finger left: it goes on moving the plan when zoomed in, but never turns it.
+          const [pt] = [...pts.values()];
+          g = this._zoom.z > 1.01 ? { kind: "pan", x0: pt.x, y0: pt.y, zoom: { ...this._zoom }, rect: g.rect } : { kind: "done" };
+        }
         return;
       }
       wrap.classList.remove("dragging");
@@ -6871,7 +7211,7 @@ class GlowFloorplanCard extends HTMLElement {
         html += `<div class="qchips">${inRoom.map((d) => `<button class="qchip ${isOn(h.states[d.entity]) ? "on" : ""}" data-q="sub" data-e="${esc(d.entity)}">${ic(d.icon || (h.states[d.entity] && h.states[d.entity].attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline")}<span data-nt>${esc(name(d.entity))}</span></button>`).join("")}</div>`;
       }
       // Floor heating and the radiators in the room: − set point +.
-      const thermos = [room.heating, ...this._fv.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity),
+      const thermos = [room.heating, ...this._fv.furniture.filter((f) => isRoomClimate(f) && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity),
         ...this._fv.devices.filter((d) => d.type !== "label" && domainOf(d.entity) === "climate" && pointInPolygon(d.x, d.y, room.points)).map((d) => d.entity)]
         .filter((id, i, arr) => id && arr.indexOf(id) === i && h.states[id] && this._allowed(id));
       thermos.forEach((id) => (html += this._thermoHtml(id, true)));
@@ -7516,6 +7856,8 @@ const EDITOR_STYLES = `
     background: var(--card-background-color, #fff); color: var(--primary-text-color); width: 100%; box-sizing: border-box;
   }
   .panel input[type=checkbox] { width: auto; }
+  .panel .colourrow { display: flex; align-items: center; gap: 8px; }
+  .panel .colourrow input[type=color] { width: 56px; height: 32px; padding: 2px; cursor: pointer; }
   .panel .row { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 `;
@@ -8085,6 +8427,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
     root.querySelectorAll("[data-r]").forEach((inp) => inp.addEventListener("change", () => this._roomField(inp.dataset.r, inp)));
     root.querySelectorAll("[data-o]").forEach((inp) => inp.addEventListener("change", () => this._opField(inp.dataset.o, inp)));
     root.querySelectorAll("[data-w]").forEach((inp) => inp.addEventListener("change", () => this._doorField(inp.dataset.w, inp)));
+    root.querySelectorAll("[data-clear-floor]").forEach((b) => b.addEventListener("click", () => this._roomField("floor_color", { value: "" })));
+    root.querySelectorAll("[data-clear]").forEach((b) => b.addEventListener("click", () => this._furnField(b.dataset.clear, { value: "" })));
     root.querySelectorAll("[data-f]").forEach((inp) => inp.addEventListener("change", () => this._furnField(inp.dataset.f, inp)));
     root.querySelectorAll("[data-area]").forEach((b) => b.addEventListener("click", () => {
       const ri = this._sel && this._sel.i;
@@ -8560,18 +8904,55 @@ class GlowFloorplanCardEditor extends HTMLElement {
     return carEntities(this._hass, rest)[key] || "";
   }
 
+  /** The options of a piece: books, hob and sink, screens, printer, shelves. */
+  _optionFields(f) {
+    const sel = (key, label, opts, now) => `<label>${label}</label><select data-f="${key}">${opts.map(([v, t2]) => `<option value="${v}" ${String(v) === String(now) ? "selected" : ""}>${t2}</option>`).join("")}</select>`;
+    // A position along the piece; one set by hand in the YAML stays in the list.
+    const at = (key, label) => {
+      const opts = [["", "Ingen"], ["0.25", "Til venstre"], ["0.5", "I midten"], ["0.75", "Til højre"]];
+      if (f[key] !== undefined && !opts.some(([v]) => v === String(f[key]))) opts.push([f[key], `${Math.round(f[key] * 100)} %`]);
+      return sel(key, label, opts, f[key] ?? "");
+    };
+    const check = (key, label) => `<label>${label}</label><input type="checkbox" data-f="${key}" ${f[key] ? "checked" : ""}>`;
+    if (f.type === "bookshelf") return sel("books", "Indhold", [["", "Bøger"], ["files", "Mapper"], ["none", "Tom"]], f.books === false ? "none" : f.books || "");
+    if (f.type === "counter" || f.type === "kitchen_island") return at("hob", "Kogeplade") + at("sink", "Vask");
+    if (f.type === "tv_bench") return check("media_wall", "Reolvæg med skærm");
+    if (f.type === "desk") {
+      const now = Array.isArray(f.screens) ? f.screens.join() : "";
+      const opts = [["", "Standard"], ["none", "Ingen"], ["0.5", "1"], ["0.3,0.7", "2"], ["0.2,0.5,0.8", "3"]];
+      if (now && !opts.some(([v]) => v === now)) opts.push([now, `${f.screens.length} (${f.screens.map((k) => `${Math.round(k * 100)} %`).join(", ")})`]);
+      return sel("screens", "Skærme", opts, Array.isArray(f.screens) && !f.screens.length ? "none" : now) + at("printer", "Printer") + check("hutch", "Hylde ovenpå");
+    }
+    return "";
+  }
+
+  /** Colour pickers for a piece; colours already used in the home are offered first. */
+  _colourFields(f) {
+    const fields = furnColourFields(f);
+    if (!fields.length) return "";
+    const floors = this._full && this._full.floors ? this._full.floors : [this._config];
+    const used = [...new Set(floors.flatMap((fl) => (fl.furniture || []).flatMap((x) => [x.color, x.color2])).filter(isHex).map((c) => c.toLowerCase()))].slice(0, 24);
+    return `<datalist id="furn-colours">${used.map((c) => `<option value="${c}"></option>`).join("")}</datalist>` + fields
+      .map(([k, label, part]) => `<label>${label}</label><div class="colourrow"><input type="color" list="furn-colours" data-f="${k}" value="${isHex(f[k]) ? f[k] : FURN_PALETTE.day[part]}">${isHex(f[k])
+        ? `<span class="hint" data-nt>${esc(f[k])}</span><button data-clear="${k}" title="Brug standardfarven">✕</button>` : `<span class="hint">Standardfarve</span>`}</div>`).join("");
+  }
+
   _furnField(key, inp) {
     const f = this._config.furniture[this._sel.i];
     const [w, h] = furnitureSize(f);
     const cx = f.x + w / 2;
     const cy = f.y + h / 2;
     if (key === "type") {
+      // A car's colour is a name, other pieces have a hex colour: never carry one over to the other.
+      if (!!(FURNITURE[f.type] || {}).car !== !!(FURNITURE[inp.value] || {}).car) delete f.color;
       f.type = inp.value;
       delete f.w;
       delete f.h;
+      for (const k2 of ["height", "books", "hob", "sink", "screens", "printer", "media_wall", "hutch"]) delete f[k2];
     }
     if (key === "w") inp.value ? (f.w = Math.max(10, Number(inp.value))) : delete f.w;
     if (key === "h") inp.value ? (f.h = Math.max(10, Number(inp.value))) : delete f.h;
+    if (key === "height") Number(inp.value) > 0 ? (f.height = Number(inp.value)) : delete f.height;
     if (key === "rotation") Number(inp.value) ? (f.rotation = Number(inp.value)) : delete f.rotation;
     if (key === "entity") inp.value.trim() ? (f.entity = inp.value.trim()) : delete f.entity;
     if (key === "threshold") inp.value === "" ? delete f.threshold : (f.threshold = Number(inp.value));
@@ -8580,6 +8961,11 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "hang") Number(inp.value) > 0 ? (f.hang = Number(inp.value)) : delete f.hang;
     if (key === "shade") inp.value ? (f.shade = inp.value) : delete f.shade;
     if (key === "color") inp.value && inp.value !== "white" ? (f.color = inp.value) : delete f.color;
+    if (key === "books") inp.value ? (f.books = inp.value === "none" ? false : inp.value) : delete f.books;
+    if (["hob", "sink", "printer"].includes(key)) inp.value === "" ? delete f[key] : (f[key] = Number(inp.value));
+    if (key === "screens") inp.value === "" ? delete f.screens : (f.screens = inp.value === "none" ? [] : inp.value.split(",").map(Number));
+    if (key === "media_wall" || key === "hutch") inp.checked ? (f[key] = true) : delete f[key];
+    if (key === "color2") inp.value ? (f.color2 = inp.value) : delete f.color2;
     if (key === "strip_at") inp.value === "cabinet" ? delete f.strip_at : (f.strip_at = inp.value);
     if (key === "charging") inp.value.trim() ? (f.charging = inp.value.trim()) : delete f.charging;
     for (const k2 of ["battery", "range", "climate", "defrost"]) if (key === k2) inp.value.trim() ? (f[k2] = inp.value.trim()) : delete f[k2];
@@ -8591,7 +8977,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     f.y = Math.round(cy - nh / 2);
     this._emit();
     this._renderStage();
-    if (key === "type" || key === "light") this._renderPanel();
+    if (key === "type" || key === "light" || key === "color" || key === "color2") this._renderPanel();
   }
 
   /** Window-level drag so the stage can be re-rendered live while dragging. */
@@ -8669,6 +9055,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
         <h3>Møbel</h3>
         <label>Type</label><select data-f="type">${furnitureOptions("").replace(/<option value="">[^<]*<\/option>/, "").replace(`value="${f.type}"`, `value="${f.type}" selected`)}</select>
         <label>Størrelse</label><div class="grid2"><input data-f="w" type="number" title="Bredde" value="${w}"><input data-f="h" type="number" title="Dybde" value="${h}"></div>
+        ${hasHeight(f) ? `<label>Højde</label><div class="grid2"><input data-f="height" type="number" step="5" min="5" placeholder="${FURNITURE[f.type].z}" value="${f.height ?? ""}"><span class="hint">1 enhed ≈ 1,2 cm</span></div>` : ""}
         ${f.type === "tv" ? `<label>Enhed</label><input data-f="entity" list="ents" placeholder="sensor.fjernsyn_power (valgfri)" value="${esc(f.entity || "")}">
         <label>Standby under</label><div class="grid2"><input data-f="threshold" type="number" step="0.5" placeholder="5" value="${f.threshold === undefined ? "" : f.threshold}"><span class="hint">W – over det lyser skærmen</span></div>` : ""}
         ${(() => {
@@ -8691,7 +9078,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
           }
           if (spec.climate) {
             return `<label>Termostat</label><input data-f="entity" list="climate-ents" placeholder="${spec.ac ? "climate.aircondition" : "climate.radiator_stue"}" value="${esc(f.entity || "")}">
-              <div class="hint" style="grid-column:1/-1">${spec.ac ? "Blæser blå luft, når den køler (rød, når den varmer)." : "Radiatoren gløder varmt, når den varmer."} Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.</div>`;
+              <div class="hint" style="grid-column:1/-1">${spec.ac === "panel" ? "Styringen på væggen. Skærmen viser den indstillede temperatur og lyser blåt, når anlægget køler, og orange, når det varmer. Tryk for detaljer; hold på den for − og + (0,5 °C ad gangen). Bagsiden skal vende mod væggen.</div>" : `${spec.ac ? "Blæser blå luft, når den køler (rød, når den varmer)." : "Radiatoren gløder varmt, når den varmer."} Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.</div>`}`;
           }
           if (spec.outdoor === "parasol") return "";
           if (spec.outdoor === "heater") {
@@ -8728,6 +9115,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
             + (spec.lamp === "hang" ? `<label>Højde</label><div class="grid2"><input data-f="hang" type="number" step="5" placeholder="140" value="${f.hang ?? ""}"><span class="hint">underkant over gulv (140 ≈ 1,7 m)</span></div>` : "")
             + (lamp ? `<div class="hint" style="grid-column:1/-1">Tryk på lampen på kortet tænder/slukker den; hold for detaljer.</div>` : "");
         })()}
+        ${this._optionFields(f)}
+        ${this._colourFields(f)}
         <label>Drejning</label><select data-f="rotation">${[0, 90, 180, 270].map((r) => `<option value="${r}" ${rot === r ? "selected" : ""}>${r}°</option>`).join("")}${[0, 90, 180, 270].includes(rot) ? "" : `<option value="${rot}" selected>${rot}°</option>`}</select>
         <div class="row">
           <button data-act="rot-left">↺ 90°</button>
@@ -8808,6 +9197,8 @@ class GlowFloorplanCardEditor extends HTMLElement {
           <span></span><span class="hint">Reguleres, når man holder på rummet. Gulvet lyser varmt, mens den varmer.</span>`;
       })()}
       <label>Gulv</label><select data-r="floor"><option value="">Automatisk</option><option value="none" ${room.floor === "none" ? "selected" : ""}>Intet (ensfarvet)</option>${Object.entries(FLOORS).map(([k, v]) => `<option value="${k}" ${room.floor === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <label>Gulvfarve</label><div class="colourrow"><input type="color" data-r="floor_color" value="${isHex(room.floor_color) ? room.floor_color : floorTone(floorPattern(floorPatterns("x", "day"), "x", roomFloor(room, this._config.floor_default) || "none"))}">${isHex(room.floor_color)
+        ? `<span class="hint" data-nt>${esc(room.floor_color)}</span><button data-clear-floor title="Brug standardfarven">✕</button>` : `<span class="hint">Standardfarve</span>`}</div>
       <label>Vis navn</label><input data-r="show_name" type="checkbox" ${room.show_name === false ? "" : "checked"}>
       ${this._areaHtml(room)}
       <div class="row">
@@ -8856,6 +9247,12 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "heating") v ? (room.heating = v) : delete room.heating;
     if (key === "show_name") v ? delete room.show_name : (room.show_name = false);
     if (key === "floor") v ? (room.floor = v) : delete room.floor;
+    if (key === "floor_color") isHex(v) ? (room.floor_color = v) : delete room.floor_color;
+    if (key === "floor" || key === "floor_color") {
+      this._emit();
+      this._renderPanel();
+      return this._renderStage();
+    }
     if (key === "area") {
       v ? (room.area = v) : delete room.area;
       this._emit();

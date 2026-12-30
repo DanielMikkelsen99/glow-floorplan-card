@@ -139,7 +139,8 @@ The editor has five tabs:
 | `lights` | Extra lights that glow from the room centre (lamps placed as devices are picked up automatically) |
 | `entity`, `tap_action`, `hold_action` | Make the room itself tappable |
 | `tap_devices` | `false` makes a tap use only `entity` instead of every light in the room |
-| `floor` | Floor material: `carpet` (gulvtæppe), `tiles` (fliser), `klinker`, `wood` (plank floor), `herringbone` (sildeben), `laminate`, or `none` for a plain floor. Boards have their own shade, grain and staggered joints; tiles have grout. Without `floor`, bathrooms, toilets and utility rooms (by name: bad, wc, toilet, bryggers, vaskerum …) get tiles and every other room a plank floor; change that with `floor_default` (`none` keeps the old plain floors). Pick it under **Gulv** in the room editor |
+| `floor_color` | A colour of your own for the floor, e.g. `"#5a6b4a"`: boards, tiles and veins keep their pattern. With `floor: none` a plain floor in that colour |
+| `floor` | Floor material: `carpet` (gulvtæppe), `tiles` (fliser), `klinker`, `wood` (plank floor), `herringbone` (sildeben), `laminate`, `greyoak` (grey oak planks), `marble` (dark marble), `slate`, `stone_light`, `terrazzo`, `carpet_dark`, or `none` for a plain floor. Boards have their own shade, grain and staggered joints; tiles have grout. Without `floor`, bathrooms, toilets and utility rooms (by name: bad, wc, toilet, bryggers, vaskerum …) get tiles and every other room a plank floor; change that with `floor_default` (`none` keeps the old plain floors). Pick it under **Gulv** in the room editor |
 
 **Tapping a room** switches all its lights as one: if any is on, all go off; otherwise all go on. The lights are the room's own `entity` (if it is a light or switch), its `lights`, and every device that glows (lights, and anything with `glow: true`) whose icon stands inside the room. Move a lamp's icon to another room and it is switched with that room from then on. A room with its own `tap_action` keeps that action. Holding a room opens its entity, or its first light.
 
@@ -189,11 +190,26 @@ furniture:
     w: 150               # optional, defaults per type
     h: 165
     rotation: 90         # degrees, about the centre
+    height: 45           # optional: another height in 3D
 ```
+
+**Colours:** `color: "#2b2b2d"` paints a piece and `color2` its wood parts or worktop (on beds: bedding and frame). Pick them in the furniture editor; ✕ goes back to the default colour.
+
+**Options:** pick these in the furniture editor too. Positions run from 0 (left) to 1 (right), seen from the front.
+
+| Piece | Key | |
+|---|---|---|
+| `bookshelf` | `books` | `files` for ring binders, `false` for empty shelves |
+| `counter`, `kitchen_island` | `hob`, `sink` | position of a hob or sink in the worktop |
+| `desk` | `screens` | positions, e.g. `[0.3, 0.7]`; `[]` for none |
+| `desk` | `printer`, `hutch` | position of a printer; `true` for a shelf on top |
+| `tv_bench` | `media_wall` | `true` for shelves around a screen |
+| `washing_machine`, `dryer` | `color2` | puts the machine under a worktop in that colour |
+| `sink`, `bathtub` | `color2`, `color` | a basin on a wooden cabinet; a coloured bath panel |
 
 `nightstand` (natbord with a small lamp), `bathtub`, `sink` (washbasin on a cabinet), `bookshelf` (shelves full of books), `crib` (tremmeseng with bars), `plant` (potted plant with leaves) and `rug` (lies flat on the floor under the other furniture; never moved by `avoid_overlap`).
 
-Bathroom and kitchen: `toilet` (cistern, bowl and seat in 3D), `shower` (a tray with a shower head) and `shower_cabin` (glass walls on the front and right side), `washbasin` (wall-hung), `counter` (a plain worktop with cupboard fronts, no sink or hob), `kitchen_island` (the worktop overhangs the front, so `bar_stool`s fit under it) and `fridge` (tall). Living and work: `tv_bench`, `floor_lamp`, `side_table`, `bench`, `desk_simple` (a desk without a chair) and `office_chair`.
+Bathroom and kitchen: `toilet` (cistern, bowl and seat in 3D), `shower` (a tray with a shower head) and `shower_cabin` (glass walls on the front and right side), `washbasin` (wall-hung), `counter` (a plain worktop with cupboard fronts, no sink or hob), `kitchen_island` (the worktop overhangs the front, so `bar_stool`s fit under it) and `fridge` (tall). Living and work: `tv_bench`, `floor_lamp`, `side_table`, `bench`, `desk_simple` (a desk without a chair), `office_chair` and `multigym` (a power rack with bar and weight stack).
 
 More types: `stairs` (stairs going up: an arrow pointing up, real steps in 3D), `stairs_down` (stairs going down: an opening in the floor with steps that sink into it in 3D), `washing_machine`, `dryer`, `desk` (with an office chair).
 
@@ -299,7 +315,7 @@ view_3d:
 
 ### Turn and zoom
 
-In 3D, drag the plan sideways (finger or mouse) to turn the house all the way round. Pinch with two fingers to zoom in on a room and move them to pan; twist them to turn. On a computer, Ctrl + scroll wheel (or a trackpad pinch) zooms. A vertical swipe still scrolls the dashboard, and a tap right after turning does not switch anything.
+In 3D, drag the plan sideways (finger or mouse) to turn the house all the way round. Pinch with two fingers to zoom in on a room and move them to pan; twist them to turn. Once zoomed in, one finger (or the mouse) moves the plan; hold Shift while dragging to turn it. On a computer, Ctrl + scroll wheel (or a trackpad pinch) zooms. When not zoomed in, a vertical swipe still scrolls the dashboard, and a tap right after turning does not switch anything.
 
 The angle is remembered per dashboard in that browser. **⟲** next to the 2D/3D switch goes back to the configured angle and no zoom.
 
@@ -421,6 +437,7 @@ A car shows its **battery %, range and ⚡ while charging** right on the plan. H
 ### Heating and cooling
 
 - **Radiators** (`radiator`) and **air conditioners** (`air_conditioner`, a wall unit high up) under *Varme & køling*, with `entity: climate.xxx`. A radiator glows warm while it heats; an air conditioner blows blue air while it cools (red while it heats). Hold for − set point + in steps of 0.5 °C (several taps add up and are sent once) and the hvac modes.
+- **Ducted air conditioning**: `ac_grille` is the grille in the ceiling, with the same airflow as the wall unit. `ac_panel` is its controller on the wall: the screen shows the set temperature (the room's when off) and lights up blue while cooling, orange while heating. Give both the same `entity`; a tap on either opens it.
 - **Heat source of a room**: `heating: climate.xxx` on a room tints the floor warm while it heats. In the editor the field (*Varmekilde*) only shows when the room has a radiator, air conditioner or floor heating (placed in it, or in its area), and lists those. Holding the room shows a − / + row for its heat source and for every radiator, air conditioner and climate device in it.
 - A **wood stove** (`wood_stove`, *Brændeovn*) with `entity:` a temperature sensor (burning above `threshold`, default 45 °C), a switch or a thermostat shows fire in its door and warms the floor in front while it burns.
 

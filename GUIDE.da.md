@@ -109,7 +109,7 @@ view_toggle: true   # false skjuler knappen
 
 ### Drej og zoom i 3D
 
-I 3D kan du trække plantegningen til siden med en finger eller musen for at dreje huset hele vejen rundt. Knib med to fingre for at zoome ind på et rum, og flyt dem for at panorere. Drejer du de to fingre, drejer huset med. På en computer zoomer du med Ctrl + scrollhjul eller ved at knibe på pladen. Stryger du lodret, scroller siden som normalt, og et tryk lige efter en drejning tænder eller slukker ikke noget.
+I 3D kan du trække plantegningen til siden med en finger eller musen for at dreje huset hele vejen rundt. Knib med to fingre for at zoome ind på et rum, og flyt dem for at panorere. Når der er zoomet ind, flytter én finger (eller musen) plantegningen; hold Shift nede, mens du trækker, for at dreje den. Drejer du de to fingre, drejer huset med. På en computer zoomer du med Ctrl + scrollhjul eller ved at knibe på pladen. Stryger du lodret, scroller siden som normalt, og et tryk lige efter en drejning tænder eller slukker ikke noget.
 
 Vinklen huskes pr. dashboard i den browser. Knappen **⟲** ved siden af 2D/3D sætter vinkel og zoom tilbage. `view_3d: { interactive: false }` slår det fra.
 
