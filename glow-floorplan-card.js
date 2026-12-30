@@ -423,6 +423,11 @@ const EN = {
   "Træ (plankegulv)": "Wood (planks)",
   "Sildeben": "Herringbone",
   "Laminat": "Laminate",
+  "Gråt egetræ": "Grey oak",
+  "Mørk marmor": "Dark marble",
+  "Skifer": "Slate",
+  "Lys sten": "Light stone",
+  "Mørkt gulvtæppe": "Dark carpet",
   "Vis navn": "Show name",
   "Område": "Area",
   "Intet": "None",
@@ -1576,6 +1581,12 @@ const FLOORS = {
   wood: "Træ (plankegulv)",
   herringbone: "Sildeben",
   laminate: "Laminat",
+  greyoak: "Gråt egetræ",
+  marble: "Mørk marmor",
+  slate: "Skifer",
+  stone_light: "Lys sten",
+  terrazzo: "Terrazzo",
+  carpet_dark: "Mørkt gulvtæppe",
 };
 
 const FURN_PALETTE = {
@@ -2074,6 +2085,33 @@ function floorPatterns(u, mode) {
     boards("wood", 360, 16, 6, 90, 210, oak, 11),
     herringbone(),
     boards("laminate", 400, 16, 4, 160, 260, lam, 13),
+    (() => {
+      // Dark marble in large tiles with light veins.
+      const rnd = seeded(21), S = 66, k = 3;
+      const tones = n ? ["#2b2a2b", "#302f30", "#272627"] : ["#4a494b", "#525153", "#424143"];
+      let b = "";
+      for (let i = 0; i < k; i++)
+        for (let j = 0; j < k; j++) {
+          b += `<rect x="${i * S}" y="${j * S}" width="${S}" height="${S}" fill="${tones[Math.floor(rnd() * 3)]}"/>`;
+          for (let v = 0; v < 6; v++) {
+            const x = i * S + 4 + rnd() * (S - 34), y = j * S + 6 + rnd() * (S - 22), l = 12 + rnd() * 18;
+            b += `<path d="M${x.toFixed(1)} ${y.toFixed(1)} q${(l * 0.4).toFixed(1)} ${(rnd() * 9 - 2).toFixed(1)} ${l.toFixed(1)} ${(rnd() * 11).toFixed(1)}" stroke="#d8d2ca" stroke-opacity="${(n ? 0.1 : 0.18) + rnd() * 0.16}" stroke-width="${(0.5 + rnd()).toFixed(1)}" fill="none"/>`;
+          }
+        }
+      for (let i = 0; i <= k; i++) b += `<path d="M${i * S} 0 V${k * S} M0 ${i * S} H${k * S}" stroke="${n ? "#171617" : "#2c2b2c"}" stroke-width="1.2"/>`;
+      return pat("marble", S * k, S * k, b);
+    })(),
+    pat("carpet_dark", 6, 6, `<rect width="6" height="6" fill="${n ? "#2b2826" : "#57514c"}"/><circle cx="1.5" cy="1.5" r="0.9" fill="rgba(255,255,255,0.06)"/><circle cx="4.5" cy="4.5" r="0.9" fill="rgba(0,0,0,0.14)"/>`),
+    boards("greyoak", 360, 16, 6, 110, 240, n ? ["#51473d", "#4b4238", "#574c42", "#473e35"] : ["#ab9882", "#a28f79", "#b4a18b", "#998671"], 17),
+    tiles("stone_light", 66, n ? ["#5b5855", "#585552", "#5e5b58"] : ["#c9c7c3", "#c6c4c0", "#cccac6"], n ? "#4a4744" : "#b3b0ab", 9, 1),
+    tiles("slate", 50, n ? ["#33302f", "#373433", "#302d2c"] : ["#5e5a5a", "#645f5f", "#585454"], n ? "#211f1e" : "#474343", 9, 1.4),
+    (() => {
+      // White terrazzo with black flecks.
+      const rnd = seeded(33);
+      let b = `<rect width="90" height="90" fill="${n ? "#625d57" : "#e6e5e2"}"/>`;
+      for (let i = 0; i < 230; i++) b += `<circle cx="${(1 + rnd() * 88).toFixed(1)}" cy="${(1 + rnd() * 88).toFixed(1)}" r="${(0.4 + rnd() * 0.8).toFixed(1)}" fill="${n ? "#25221f" : "#3a3a3c"}" fill-opacity="0.75"/>`;
+      return pat("terrazzo", 90, 90, b);
+    })(),
   ].join("");
 }
 
