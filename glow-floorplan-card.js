@@ -6387,7 +6387,7 @@ class GlowFloorplanCard extends HTMLElement {
     };
     const mid = () => {
       const [a, b] = [...pts.values()];
-      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(b.y - a.y, b.x - a.x) };
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(a.y - b.y, b.x - a.x) }; // t: anticlockwise, like the turn below
     };
     wrap.addEventListener("pointerdown", (ev) => {
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
