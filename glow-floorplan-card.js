@@ -1325,6 +1325,7 @@ const FURNITURE = {
   side_table: { name: "Sidebord", w: 40, h: 40, z: 45 },
   bench: { name: "Bænk", w: 110, h: 32, z: 38 },
   desk_simple: { name: "Skrivebord (uden stol)", w: 120, h: 60, z: 60 },
+  multigym: { name: "Multigym", w: 133, h: 117, z: 164, open: true },
   office_chair: { name: "Kontorstol", w: 50, h: 50, z: 82 },
   // Lamps: drawn as fixtures, lit from their own light entity (`light:`).
   // lamp = where it sits (ceiling, hang, floor, table); beam = how the light leaves it.
@@ -1390,7 +1391,7 @@ const FURNITURE_GROUPS = [
   ["Have & terrasse", ["garden_table", "garden_lounge", "sun_lounger", "parasol", "patio_heater", "awning", "sprinkler"]],
   ["Affald", ["bin_black", "bin_green", "bin_blue", "bin_red"]],
   ["Jul", ["xmas_string", "xmas_icicle"]],
-  ["Kontor & andet", ["desk", "desk_simple", "office_chair", "stairs", "stairs_down"]],
+  ["Kontor & andet", ["desk", "desk_simple", "office_chair", "multigym", "stairs", "stairs_down"]],
   ["Ude & biler", ["wall_updown", "wall_lantern", "car_suv", "car_crossover", "car_compact", "car_coupe_suv", "car_sedan", "car_wagon"]],
 ];
 
@@ -1640,7 +1641,7 @@ function furnColourFields(f) {
   if (s.car || s.lamp || s.xmas || s.outdoor || s.climate || (s.flat && f.type !== "rug") || /^(tv|plant|shower|shower_cabin|washbasin)$/.test(f.type)) return [];
   if (/_bed$/.test(f.type)) return [["color", "Sengetøj", "throw"], ["color2", "Sengestel", "wood"]];
   if (f.type === "rug") return [["color", "Farve", "rug"]];
-  if (/^(sofa.*|armchair|cabinet|fridge|bar_stool|toilet|bathtub|garden_lounge|office_chair|stairs|stairs_down)$/.test(f.type)) return [["color", "Farve", "fur"]];
+  if (/^(sofa.*|armchair|cabinet|fridge|bar_stool|toilet|bathtub|garden_lounge|office_chair|multigym|stairs|stairs_down)$/.test(f.type)) return [["color", "Farve", "fur"]];
   return [["color", "Farve", "fur"], ["color2", "Træ / bordplade", "wood"]];
 }
 
@@ -1980,6 +1981,31 @@ function furniture3dParts(type, w, h, z, q) {
       legs(0, 0, w, h, z - 4, 4, 3);
       add(4, 4, w - 4, h - 4, 10, 12, "wood");
       return P;
+    case "multigym": {
+      // A power rack with steel front uprights, bar, plates and weight stack; the front is y = h.
+      const [a, b, m, F, T] = [18, w - 12, h * 0.4, h - 8, z - 6];
+      const post = (x, y, c) => add(x, y, x + 6, y + 6, 4, T, c);
+      for (const x of [a, b - 6]) {
+        add(x, 0, x + 6, h, 0, 4, "box");
+        add(x, 0, x + 6, h, T, T + 6, "box");
+        post(x, 0, "box");
+        post(x, m, "box");
+        post(x, F, "steel");
+      }
+      add(a + 6, 0, b - 6, 6, T, T + 6, "box");
+      add(a + 6, m, b - 6, m + 6, T, T + 6, "box");
+      add(a + 6, 0, b - 6, 6, 0, 4, "box");
+      add(a + 6, h * 0.55, b - 6, h * 0.72, 0, 1.5, "box");
+      add(a - 14, h * 0.62, w * 0.36, h * 0.62 + 3, 116, 119, "steel");
+      add(w * 0.36, h * 0.62 - 1, w * 0.68, h * 0.62 + 4, 115, 120, "box");
+      add(w * 0.68, h * 0.62, w, h * 0.62 + 3, 116, 119, "steel");
+      add(a - 13, h * 0.12, a - 1, h * 0.36, 14, 42, "screen");
+      add(a - 9, h * 0.13, a - 1, h * 0.35, 56, 82, "screen");
+      add(b - 26, 9, b - 9, m - 5, 4, 62, "screen");
+      add(b - 23, 14, b - 21, 16, 62, T, "steel");
+      add(b - 14, 14, b - 12, 16, 62, T, "steel");
+      return P;
+    }
     case "desk_simple":
       add(0, 0, w, h, z - 3, z, "wood");
       legs(0, 0, w, h, z - 3, 3, 2);
@@ -2418,6 +2444,11 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       out.push(C(w / 2, h / 2, 2.5, q.leg));
       break;
     case "side_table":
+    case "multigym":
+      // Seen from above: the frame, the bar across it and the weight stack.
+      out.push(R(18, 0, 6, h, q.metal, 1), R(w - 18, 0, 6, h, q.metal, 1), R(24, 0, w - 42, 6, q.metal, 1), R(24, h * 0.4, w - 42, 6, q.metal, 1));
+      out.push(R(4, h * 0.62, w - 4, 4, q.metal, 2), R(5, h * 0.12, 12, h * 0.24, q.screen, 3), R(w - 38, 9, 17, h * 0.4 - 14, q.screen, 2));
+      break;
     case "bench":
     case "desk_simple":
       out.push(R(0, 0, w, h, q.wood, 3));
@@ -3261,7 +3292,7 @@ class Renderer {
     const blockers = c.furniture
       .map((f) => {
         const [w, h, spec] = furnitureSize(f);
-        if (spec.flat || spec.down || spec.tv || spec.lamp || !(spec.z > 8)) return null;
+        if (spec.flat || spec.down || spec.tv || spec.lamp || spec.open || !(spec.z > 8)) return null;
         const corners = furnitureCorners(f, w, h);
         const cxf = corners.reduce((a2, p2) => a2 + p2[0], 0) / 4;
         const cyf = corners.reduce((a2, p2) => a2 + p2[1], 0) / 4;
@@ -4405,7 +4436,8 @@ class Renderer {
         items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: this.plant3d(f, w, h, z, q) });
         return;
       }
-      if (!fixedUp(spec)) cast.push(shadowOf(furnitureCorners(f, w, h), z));
+      // An open frame lets the light through: only a short shadow at its foot.
+      if (!fixedUp(spec)) cast.push(shadowOf(furnitureCorners(f, w, h), spec.open ? 20 : z));
       if (!fixedUp(spec)) contact.push(`<polygon points="${furnitureCorners(f, w, h).map((c) => c.join(",")).join(" ")}"/>`);
       if (spec.stairs) {
         // Real steps: each band is a little higher than the one in front of it.

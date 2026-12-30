@@ -195,7 +195,7 @@ furniture:
 
 `nightstand` (natbord with a small lamp), `bathtub`, `sink` (washbasin on a cabinet), `bookshelf` (shelves full of books), `crib` (tremmeseng with bars), `plant` (potted plant with leaves) and `rug` (lies flat on the floor under the other furniture; never moved by `avoid_overlap`).
 
-Bathroom and kitchen: `toilet` (cistern, bowl and seat in 3D), `shower` (a tray with a shower head) and `shower_cabin` (glass walls on the front and right side), `washbasin` (wall-hung), `counter` (a plain worktop with cupboard fronts, no sink or hob), `kitchen_island` (the worktop overhangs the front, so `bar_stool`s fit under it) and `fridge` (tall). Living and work: `tv_bench`, `floor_lamp`, `side_table`, `bench`, `desk_simple` (a desk without a chair) and `office_chair`.
+Bathroom and kitchen: `toilet` (cistern, bowl and seat in 3D), `shower` (a tray with a shower head) and `shower_cabin` (glass walls on the front and right side), `washbasin` (wall-hung), `counter` (a plain worktop with cupboard fronts, no sink or hob), `kitchen_island` (the worktop overhangs the front, so `bar_stool`s fit under it) and `fridge` (tall). Living and work: `tv_bench`, `floor_lamp`, `side_table`, `bench`, `desk_simple` (a desk without a chair), `office_chair` and `multigym` (a power rack with bar and weight stack).
 
 More types: `stairs` (stairs going up: an arrow pointing up, real steps in 3D), `stairs_down` (stairs going down: an opening in the floor with steps that sink into it in 3D), `washing_machine`, `dryer`, `desk` (with an office chair).
 
