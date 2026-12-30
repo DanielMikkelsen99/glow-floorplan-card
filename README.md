@@ -299,7 +299,7 @@ view_3d:
 
 ### Turn and zoom
 
-In 3D, drag the plan sideways (finger or mouse) to turn the house all the way round. Pinch with two fingers to zoom in on a room and move them to pan; twist them to turn. On a computer, Ctrl + scroll wheel (or a trackpad pinch) zooms. A vertical swipe still scrolls the dashboard, and a tap right after turning does not switch anything.
+In 3D, drag the plan sideways (finger or mouse) to turn the house all the way round. Pinch with two fingers to zoom in on a room and move them to pan; twist them to turn. Once zoomed in, one finger (or the mouse) moves the plan; hold Shift while dragging to turn it. On a computer, Ctrl + scroll wheel (or a trackpad pinch) zooms. When not zoomed in, a vertical swipe still scrolls the dashboard, and a tap right after turning does not switch anything.
 
 The angle is remembered per dashboard in that browser. **⟲** next to the 2D/3D switch goes back to the configured angle and no zoom.
 

@@ -2538,6 +2538,7 @@ const STYLES = `
   .wrap { position: relative; width: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   .wrap svg.plan { display: block; width: 100%; height: auto; }
   .layer { position: absolute; inset: 0; pointer-events: none; }
+  .wrap.turn.zoomed { touch-action: none; }
   .wrap.turn { touch-action: pan-y; overflow: hidden; cursor: grab; }
   .compass { position: absolute; left: 8px; bottom: 8px; pointer-events: none; line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
   .compass .cbg { fill: rgba(255,255,255,.85); stroke: rgba(0,0,0,.12); }
@@ -5815,6 +5816,13 @@ class Renderer {
           const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
           pts.push(v.proj(x, y, zTop + 6), v.proj(x, y, zTop - 30));
         });
+      } else if (spec.ac) {
+        // Hangs up on the wall: the target belongs there, not on the floor below it.
+        const zTop = v.wallH * 0.95;
+        [[-5, -5], [w + 5, -5], [w + 5, h + 5], [-5, h + 5]].forEach(([lx, ly]) => {
+          const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
+          pts.push(v.proj(x, y, zTop + 2), v.proj(x, y, Math.max(0, zTop - Math.max(10, spec.z))));
+        });
       } else furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(v.proj(x, y, 0), v.proj(x, y, spec.z)));
       out += `<polygon class="room-hit" data-lamp="${i}" fill="transparent" points="${hull(pts).map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
     });
@@ -6239,7 +6247,7 @@ class GlowFloorplanCard extends HTMLElement {
     const tlb = this._tlButton();
     const plan = (bar, style) => `<div class="outer">
           ${bar ? `<div class="toolbar">${bar}</div>` : ""}
-          <div class="wrap${turnable ? " turn" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
+          <div class="wrap${turnable ? " turn" : ""}${turnable && this._zoom && this._zoom.z > 1.01 ? " zoomed" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
             <div class="zoom" style="${this._zoomCss(turnable)}">
               ${r.svg()}
               ${this._tlOverlay(r, fr)}
@@ -6354,7 +6362,8 @@ class GlowFloorplanCard extends HTMLElement {
   /**
    * One finger (or the mouse) dragged sideways turns the house; two fingers
    * pinch to zoom, move to pan and twist to turn. A vertical swipe still
-   * scrolls the page. Ctrl + wheel (and a trackpad pinch) zooms on desktop.
+   * scrolls the page. Zoomed in, one finger (or the mouse) moves the plan
+   * instead, and Shift + drag turns it. Ctrl + wheel (and a trackpad pinch) zooms on desktop.
    * The angle is remembered per dashboard; the ⟲ button resets it.
    */
   _bindTurn(wrap) {
@@ -6365,6 +6374,7 @@ class GlowFloorplanCard extends HTMLElement {
     const applyZoom = () => {
       const el = zoomEl();
       if (el) el.style.transform = this._zoomCss(true).replace("transform:", "");
+      wrap.classList.toggle("zoomed", !!this._zoom && this._zoom.z > 1.01);
     };
     const defAngle = () => {
       const o = this._config.view_3d || {};
@@ -6389,6 +6399,12 @@ class GlowFloorplanCard extends HTMLElement {
       const [a, b] = [...pts.values()];
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(b.y - a.y, b.x - a.x) };
     };
+    // Samsung Internet zooms the page on a pinch whatever touch-action says: claim those touches.
+    const claim = (ev) => {
+      if (ev.cancelable && (ev.touches.length > 1 || (ev.type === "touchmove" && wrap.classList.contains("zoomed")))) ev.preventDefault();
+    };
+    wrap.addEventListener("touchstart", claim, { passive: false });
+    wrap.addEventListener("touchmove", claim, { passive: false });
     wrap.addEventListener("pointerdown", (ev) => {
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const rect = wrap.getBoundingClientRect();
@@ -6413,7 +6429,18 @@ class GlowFloorplanCard extends HTMLElement {
       if (g.kind === "maybe") {
         const dx = ev.clientX - g.x0;
         const dy = ev.clientY - g.y0;
-        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (g.zoom.z > 1.01 && !ev.shiftKey) {
+          if (Math.hypot(dx, dy) > 6) {
+            g.kind = "pan";
+            this._turning = true;
+            wrap.classList.add("dragging");
+            try {
+              wrap.setPointerCapture(ev.pointerId);
+            } catch (e) {
+              /* ignore */
+            }
+          }
+        } else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           g.kind = "turn";
           this._turning = true;
           wrap.classList.add("dragging");
@@ -6424,7 +6451,12 @@ class GlowFloorplanCard extends HTMLElement {
           }
         } else if (Math.abs(dy) > 10) g.kind = "scroll";
       }
-      if (g.kind === "turn") {
+      if (g.kind === "pan") {
+        this._gestureAt = Date.now();
+        this._zoom = { z: g.zoom.z, tx: g.zoom.tx + ev.clientX - g.x0, ty: g.zoom.ty + ev.clientY - g.y0 };
+        this._clampZoom(g.rect.width, g.rect.height);
+        applyZoom();
+      } else if (g.kind === "turn") {
         this._gestureAt = Date.now();
         this._angle = (((g.angle + (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
         redraw();
@@ -6449,9 +6481,13 @@ class GlowFloorplanCard extends HTMLElement {
     const end = (ev) => {
       if (!pts.has(ev.pointerId)) return;
       pts.delete(ev.pointerId);
-      if (g && (g.kind === "turn" || g.kind === "pinch")) this._gestureAt = Date.now();
+      if (g && (g.kind === "turn" || g.kind === "pinch" || g.kind === "pan")) this._gestureAt = Date.now();
       if (pts.size) {
-        if (g && g.kind === "pinch") g = { kind: "done" }; // one finger left: stop, no turning
+        if (g && g.kind === "pinch") {
+          // One finger left: it goes on moving the plan when zoomed in, but never turns it.
+          const [pt] = [...pts.values()];
+          g = this._zoom.z > 1.01 ? { kind: "pan", x0: pt.x, y0: pt.y, zoom: { ...this._zoom }, rect: g.rect } : { kind: "done" };
+        }
         return;
       }
       wrap.classList.remove("dragging");
