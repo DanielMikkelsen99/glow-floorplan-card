@@ -423,6 +423,7 @@ A car shows its **battery %, range and ⚡ while charging** right on the plan. H
 ### Heating and cooling
 
 - **Radiators** (`radiator`) and **air conditioners** (`air_conditioner`, a wall unit high up) under *Varme & køling*, with `entity: climate.xxx`. A radiator glows warm while it heats; an air conditioner blows blue air while it cools (red while it heats). Hold for − set point + in steps of 0.5 °C (several taps add up and are sent once) and the hvac modes.
+- **Ducted air conditioning**: `ac_grille` is the grille in the ceiling, with the same airflow as the wall unit. `ac_panel` is its controller on the wall: the screen shows the set temperature (the room's when off) and lights up blue while cooling, orange while heating. Give both the same `entity`; a tap on either opens it.
 - **Heat source of a room**: `heating: climate.xxx` on a room tints the floor warm while it heats. In the editor the field (*Varmekilde*) only shows when the room has a radiator, air conditioner or floor heating (placed in it, or in its area), and lists those. Holding the room shows a − / + row for its heat source and for every radiator, air conditioner and climate device in it.
 - A **wood stove** (`wood_stove`, *Brændeovn*) with `entity:` a temperature sensor (burning above `threshold`, default 45 °C), a switch or a thermostat shows fire in its door and warms the floor in front while it burns.
 

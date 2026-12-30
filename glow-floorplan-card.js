@@ -524,6 +524,9 @@ const EN = {
   "Tørretumbler": "Dryer",
   "Radiator": "Radiator",
   "Aircondition (vægenhed)": "Air conditioner (wall unit)",
+  "Aircondition (loftrist)": "Air conditioner (ceiling grille)",
+  "Aircondition (vægpanel)": "Air conditioner (wall controller)",
+  "Styringen på væggen. Skærmen viser den indstillede temperatur og lyser blåt, når anlægget køler, og orange, når det varmer. Tryk for detaljer; hold på den for − og + (0,5 °C ad gangen). Bagsiden skal vende mod væggen.": "The controller on the wall. Its screen shows the set temperature and lights up blue while cooling and orange while heating. Tap for details; hold it for − and + (0.5 °C at a time). The back goes against the wall.",
   "Skrivebord m. kontorstol": "Desk with office chair",
   "Skrivebord (uden stol)": "Desk (no chair)",
   "Kontorstol": "Office chair",
@@ -948,7 +951,7 @@ function roomClimates(hass, c, room) {
   if (!room || room.points.length < 3) return [];
   const ids = [];
   const add = (id) => id && domainOf(id) === "climate" && !ids.includes(id) && ids.push(id);
-  (c.furniture || []).forEach((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points) && add(f.entity));
+  (c.furniture || []).forEach((f) => isRoomClimate(f) && pointInPolygon(...furnitureCenter(f), room.points) && add(f.entity));
   (c.devices || []).forEach((d) => d.type !== "label" && pointInPolygon(d.x, d.y, room.points) && add(d.entity));
   const area = hass && hass.entities ? roomArea(hass, room) : null;
   if (area) {
@@ -1301,6 +1304,9 @@ const FURNITURE = {
   tv: { name: "Fjernsyn", w: 120, h: 12, z: 70, tv: true },
   radiator: { name: "Radiator", w: 80, h: 10, z: 60, radiator: true, climate: true },
   air_conditioner: { name: "Aircondition (vægenhed)", w: 85, h: 22, z: 18, ac: true, climate: true },
+  // Ducted air conditioning: the grille in the ceiling, and the controller on the wall (the back, y = 0, against the wall).
+  ac_grille: { name: "Aircondition (loftrist)", w: 85, h: 22, z: 4, ac: "grille", climate: true, fixed: true },
+  ac_panel: { name: "Aircondition (vægpanel)", w: 36, h: 4, z: 36, ac: "panel", climate: true, fixed: true },
   nightstand: { name: "Natbord", w: 42, h: 38, z: 48 },
   bathtub: { name: "Badekar", w: 70, h: 160, z: 50 },
   sink: { name: "Håndvask", w: 55, h: 42, z: 72 },
@@ -1364,6 +1370,15 @@ const FURNITURE = {
   bin_red: { name: "Farligt affald – rød boks", w: 34, h: 26, z: 26, outdoor: "bin", lid: "#d63a2f", box: true, short: "Rød boks" },
 };
 
+/** A piece that heats or cools the room it stands in (a wall controller only shows and sets it). */
+const isRoomClimate = (f) => {
+  const s = FURNITURE[f.type] || {};
+  return !!s.climate && s.ac !== "panel" && !!f.entity;
+};
+
+/** Sits in the ceiling or on the wall: no shadow on the floor. */
+const fixedUp = (spec) => spec.ac === "grille" || spec.ac === "panel";
+
 /** Groups for the furniture list in the editor (lamps first, then furniture by room). */
 const FURNITURE_GROUPS = [
   ["Lamper & lys", ["ceiling_flush", "spot", "spot_rail", "pendant_dome", "pendant_globe", "pendant_cluster", "pendant_bar", "floor_lamp", "table_lamp", "led_strip"]],
@@ -1371,7 +1386,7 @@ const FURNITURE_GROUPS = [
   ["Soveværelse", ["single_bed", "double_bed", "crib", "nightstand", "dresser", "cabinet"]],
   ["Køkken & spisestue", ["kitchen_counter", "counter", "kitchen_island", "fridge", "bar_stool", "dining_table", "bench"]],
   ["Bad & bryggers", ["toilet", "shower", "shower_cabin", "bathtub", "sink", "washbasin", "washing_machine", "dryer"]],
-  ["Varme & køling", ["radiator", "air_conditioner", "wood_stove"]],
+  ["Varme & køling", ["radiator", "air_conditioner", "ac_grille", "ac_panel", "wood_stove"]],
   ["Have & terrasse", ["garden_table", "garden_lounge", "sun_lounger", "parasol", "patio_heater", "awning", "sprinkler"]],
   ["Affald", ["bin_black", "bin_green", "bin_blue", "bin_red"]],
   ["Jul", ["xmas_string", "xmas_icicle"]],
@@ -2264,6 +2279,13 @@ function furnitureDrawing(type, w, h, q, part = "all") {
       out.push(`<circle cx="${w / 2}" cy="10" r="4" fill="${q.fur}"/>`);
       break;
     }
+    case "ac_grille":
+      out.push(`<rect width="${w}" height="${h}" rx="1" fill="#2b2d30" stroke="#f4f5f6" stroke-width="2"/>`);
+      for (const k of [0.2, 0.4, 0.6, 0.8]) out.push(`<path d="M2 ${h * k} H${w - 2}" stroke="#f4f5f6" stroke-width="1.6"/>`);
+      break;
+    case "ac_panel":
+      out.push(`<rect width="${w}" height="${h}" rx="2" fill="#fbfbfa" stroke="#7d8289" stroke-width="1.5"/><rect x="${w * 0.2}" y="${h * 0.25}" width="${w * 0.6}" height="${h * 0.5}" fill="#3d5a50"/>`);
+      break;
     case "air_conditioner": {
       // Seen from above: a white wall unit with its air outlet along the front.
       out.push(R(0, 0, w, h, "#f4f5f6", 5));
@@ -3176,7 +3198,7 @@ class Renderer {
         out.tvlight.push(`<g transform="${t}"><g class="tvflick"><polygon points="${cone}" fill="url(#tvl-${u})" filter="url(#cs-${u})"/></g>`
           + `<g class="tvtint"><polygon points="${cone}" fill="url(#tvw-${u})" filter="url(#cs-${u})"/></g></g>`);
       }
-      if (f.type === "air_conditioner" && f.entity && (isCooling(this.st(f.entity)) || isHeating(this.st(f.entity)))) {
+      if (/^(air_conditioner|ac_grille)$/.test(f.type) && f.entity && (isCooling(this.st(f.entity)) || isHeating(this.st(f.entity)))) {
         // Cold (or warm) air blowing into the room from the front of the unit.
         const cold = isCooling(this.st(f.entity));
         const R2 = Math.max(70, w);
@@ -4383,8 +4405,8 @@ class Renderer {
         items.push({ d: v.depth(cx, cy), foot: furnitureCorners(f, w, h), z, svg: this.plant3d(f, w, h, z, q) });
         return;
       }
-      cast.push(shadowOf(furnitureCorners(f, w, h), z));
-      contact.push(`<polygon points="${furnitureCorners(f, w, h).map((c) => c.join(",")).join(" ")}"/>`);
+      if (!fixedUp(spec)) cast.push(shadowOf(furnitureCorners(f, w, h), z));
+      if (!fixedUp(spec)) contact.push(`<polygon points="${furnitureCorners(f, w, h).map((c) => c.join(",")).join(" ")}"/>`);
       if (spec.stairs) {
         // Real steps: each band is a little higher than the one in front of it.
         const n = Math.max(3, Math.round(h / 22));
@@ -4425,6 +4447,31 @@ class Renderer {
         const col = isCooling(st2) ? { top: "#e6f3ff", side: "#d3e9ff", side2: "#bcdcfb", edge: "#7aa6cf" } : isHeating(st2) ? { top: "#fff0e6", side: "#ffe0cc", side2: "#f6cdb2", edge: "#c99a7c" } : { top: "#f6f7f8", side: "#e6e8eb", side2: "#d5d8dc", edge: "#98a0a8" };
         const z1 = v.wallH * 0.95;
         const z0 = Math.max(0, z1 - Math.max(10, z));
+        if (spec.ac === "panel") {
+          const F = this.panelFace(f, w, h, v);
+          const on = st2 && !["off", "unavailable", "unknown"].includes(st2.state);
+          const lcd = isCooling(st2) ? "#8fd0ff" : isHeating(st2) ? "#ffb066" : on ? "#a9dfae" : "#8d9a8c";
+          const ink = on ? "#1d2b33" : "#5d685d";
+          const a = (st2 && st2.attributes) || {};
+          const deg = on && a.temperature != null ? a.temperature : a.current_temperature;
+          const btn = (x, y) => `<rect x="${x}" y="${y}" width="20" height="8" rx="3" fill="#e3e6e9" stroke="#b4bac0" stroke-width="1"/>`;
+          const face = `<rect width="100" height="100" rx="7" fill="#fafafa" stroke="#8b9198" stroke-width="2"/><rect x="4" y="4" width="92" height="92" rx="5" fill="none" stroke="#e2e5e8" stroke-width="1.5"/>`
+            + `<rect x="41" y="7" width="18" height="2.5" rx="1" fill="#9aa1a8"/><rect x="20" y="13" width="60" height="38" rx="2" fill="${lcd}" stroke="#4a5157" stroke-width="2"/>`
+            + (deg != null ? `<text x="50" y="42" text-anchor="middle" font-family="Consolas,monospace" font-weight="700" font-size="28" fill="${ink}">${Math.round(deg)}°</text>` : "")
+            + btn(9, 58) + btn(9, 70) + btn(9, 82) + btn(71, 58) + btn(71, 70) + btn(71, 82)
+            + `<circle cx="50" cy="74" r="16" fill="#eceef0" stroke="#a5acb3" stroke-width="1.5"/><circle cx="50" cy="74" r="6.5" fill="#fff" stroke="#a5acb3" stroke-width="1.5"/>`;
+          const white = { top: "#ffffff", side: "#e6e8ea", side2: "#d3d7da", edge: "#9aa1a8" };
+          const plate = F.flat ? "" : this.prism(corners, F.zb, F.zt, white);
+          overhead.push({ d: v.depth(cx, cy), z: F.zt, svg: `${plate}<g transform="${F.matrix}">${face}</g>` });
+          return;
+        }
+        if (spec.ac === "grille") {
+          // Flat slats in the ceiling, above everything in the room.
+          const band = (a, b, z2, c) => this.prism([[0, a * h], [w, a * h], [w, b * h], [0, b * h]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly)), z1 - 2, z2, c);
+          const dark = { top: "#2b2d30", side: "#2b2d30", side2: "#232528", edge: col.edge };
+          overhead.push({ d: v.depth(cx, cy), z: z1, svg: band(0, 1, z1, dark) + [0.06, 0.26, 0.46, 0.66, 0.86].map((a) => band(a, a + 0.09, z1 + 0.5, col)).join("") });
+          return;
+        }
         items.push({ d: v.depth(cx, cy), foot: corners, z: z1, svg: this.prism(corners, z0, z1, col) });
         return;
       }
@@ -4696,7 +4743,7 @@ class Renderer {
         if (isTempState(s) && !isNaN(parseFloat(s.state))) return { t: parseFloat(s.state), unit: s.attributes.unit_of_measurement };
       }
     }
-    const climates = [room.heating, ...this.c.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)];
+    const climates = [room.heating, ...this.c.furniture.filter((f) => isRoomClimate(f) && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity)];
     for (const id of climates) {
       const s = this.st(id);
       if (s && s.attributes.current_temperature !== undefined && s.attributes.current_temperature !== null) return { t: Number(s.attributes.current_temperature), unit: (this.hass && this.hass.config && this.hass.config.unit_system && this.hass.config.unit_system.temperature) || "°C" };
@@ -5411,6 +5458,7 @@ class Renderer {
       shapes = lampHeads(f, w, h, this.ceil(), this.lampBase(f)).map((hd) => `<circle cx="${hd.lx}" cy="${hd.ly}" r="${Math.max(18, hd.r + 8)}"/>`).join("");
       if (f.type === "spot_rail" || f.type === "pendant_cluster") shapes += `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
     } else if ((FURNITURE[f.type] || {}).xmas) shapes = `<rect x="-10" y="-16" width="${w + 20}" height="${h + 32}"/>`;
+    else if (f.type === "ac_panel") shapes = `<rect x="-10" y="-14" width="${w + 20}" height="${h + 28}"/>`;
     else shapes = `<rect x="-6" y="-6" width="${w + 12}" height="${h + 12}"/>`;
     return `<g class="room-hit" data-lamp="${i}" fill="transparent" transform="${furnitureTransform(f, w, h)}">${shapes}</g>`;
   }
@@ -5863,6 +5911,25 @@ class Renderer {
     return out;
   }
 
+  /** The controller's face on the side towards the viewer: upright on the wall, flat when seen from above. */
+  panelFace(f, w, h, v) {
+    const zt = v.wallH + 8, zb = zt - w;
+    const at = (lx, ly, z2) => v.proj(...furnitureLocalToWorld(f, w, h, lx, ly), z2);
+    const dep = (ly) => v.depth(...furnitureLocalToWorld(f, w, h, w / 2, ly));
+    const y0 = dep(h) >= dep(0) ? h : 0;
+    let A = at(0, y0, zt), B = at(w, y0, zt), C = at(0, y0, zb);
+    if (A[0] > B[0]) { [A, B] = [B, A]; C = at(w, y0, zb); }
+    const det = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]));
+    const [mx, my] = at(w / 2, h / 2, zt);
+    const flat = det < w * w * 0.15 && Math.abs(C[1] - A[1]) < w * 0.35;
+    if (flat) { const s = w * 0.5; A = [mx - s, my - s]; B = [mx + s, my - s]; C = [mx - s, my + s]; }
+    const n = (x) => x.toFixed(4);
+    const e = [B[0] - A[0], B[1] - A[1]], g = [C[0] - A[0], C[1] - A[1]];
+    const pad = 0.15;
+    const pt = (a, b) => [A[0] + e[0] * a + g[0] * b, A[1] + e[1] * a + g[1] * b];
+    return { zt, zb, flat, matrix: `matrix(${n(e[0] / 100)} ${n(e[1] / 100)} ${n(g[0] / 100)} ${n(g[1] / 100)} ${n(A[0])} ${n(A[1])})`, pts: [pt(-pad, -pad), pt(1 + pad, -pad), pt(1 + pad, 1 + pad), pt(-pad, 1 + pad)] };
+  }
+
   /** Tap targets for lamps and LED pieces in 3D, drawn where they appear on screen. */
   lampHits3d() {
     if (this.edit) return "";
@@ -5894,12 +5961,14 @@ class Renderer {
           const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
           pts.push(v.proj(x, y, zTop + 6), v.proj(x, y, zTop - 30));
         });
+      } else if (spec.ac === "panel") {
+        pts.push(...this.panelFace(f, w, h, v).pts);
       } else if (spec.ac) {
         // Hangs up on the wall: the target belongs there, not on the floor below it.
         const zTop = v.wallH * 0.95;
         [[-5, -5], [w + 5, -5], [w + 5, h + 5], [-5, h + 5]].forEach(([lx, ly]) => {
           const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
-          pts.push(v.proj(x, y, zTop + 2), v.proj(x, y, Math.max(0, zTop - Math.max(10, spec.z))));
+          pts.push(v.proj(x, y, zTop + 2), v.proj(x, y, Math.max(0, zTop - (spec.ac === "grille" ? spec.z : Math.max(10, spec.z)))));
         });
       } else furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(v.proj(x, y, 0), v.proj(x, y, spec.z)));
       out += `<polygon class="room-hit" data-lamp="${i}" fill="transparent" points="${hull(pts).map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
@@ -6985,7 +7054,7 @@ class GlowFloorplanCard extends HTMLElement {
         html += `<div class="qchips">${inRoom.map((d) => `<button class="qchip ${isOn(h.states[d.entity]) ? "on" : ""}" data-q="sub" data-e="${esc(d.entity)}">${ic(d.icon || (h.states[d.entity] && h.states[d.entity].attributes.icon) || DEFAULT_ICONS[domainOf(d.entity)] || "mdi:help-circle-outline")}<span data-nt>${esc(name(d.entity))}</span></button>`).join("")}</div>`;
       }
       // Floor heating and the radiators in the room: − set point +.
-      const thermos = [room.heating, ...this._fv.furniture.filter((f) => (FURNITURE[f.type] || {}).climate && f.entity && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity),
+      const thermos = [room.heating, ...this._fv.furniture.filter((f) => isRoomClimate(f) && pointInPolygon(...furnitureCenter(f), room.points)).map((f) => f.entity),
         ...this._fv.devices.filter((d) => d.type !== "label" && domainOf(d.entity) === "climate" && pointInPolygon(d.x, d.y, room.points)).map((d) => d.entity)]
         .filter((id, i, arr) => id && arr.indexOf(id) === i && h.states[id] && this._allowed(id));
       thermos.forEach((id) => (html += this._thermoHtml(id, true)));
@@ -8822,7 +8891,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
           }
           if (spec.climate) {
             return `<label>Termostat</label><input data-f="entity" list="climate-ents" placeholder="${spec.ac ? "climate.aircondition" : "climate.radiator_stue"}" value="${esc(f.entity || "")}">
-              <div class="hint" style="grid-column:1/-1">${spec.ac ? "Blæser blå luft, når den køler (rød, når den varmer)." : "Radiatoren gløder varmt, når den varmer."} Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.</div>`;
+              <div class="hint" style="grid-column:1/-1">${spec.ac === "panel" ? "Styringen på væggen. Skærmen viser den indstillede temperatur og lyser blåt, når anlægget køler, og orange, når det varmer. Tryk for detaljer; hold på den for − og + (0,5 °C ad gangen). Bagsiden skal vende mod væggen.</div>" : `${spec.ac ? "Blæser blå luft, når den køler (rød, når den varmer)." : "Radiatoren gløder varmt, når den varmer."} Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.</div>`}`;
           }
           if (spec.outdoor === "parasol") return "";
           if (spec.outdoor === "heater") {
