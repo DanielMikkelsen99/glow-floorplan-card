@@ -2538,6 +2538,16 @@ const STYLES = `
   .wrap { position: relative; width: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   .wrap svg.plan { display: block; width: 100%; height: auto; }
   .layer { position: absolute; inset: 0; pointer-events: none; }
+  .zoom canvas.plan { display: block; width: 100%; height: 100%; }
+  svg.live { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  svg.live.taps { pointer-events: auto; }
+  svg.live .heatpulse, svg.live .pulse, svg.live .ring, svg.live .trail, svg.live .tvflick { animation: none; opacity: 1; }
+  svg.live.air { animation: gfp-heat 3.2s ease-in-out infinite alternate; will-change: opacity; }
+  svg.live.motion { animation: gfp-motion 2s ease-in-out infinite; will-change: opacity; }
+  @keyframes gfp-motion { 0%,100% { opacity: 0; } 50% { opacity: .5; } }
+  .drafting svg.live { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { svg.live.air, svg.live.motion { animation: none; opacity: .7; } }
+  .wrap.turn.zoomed { touch-action: none; }
   .wrap.turn { touch-action: pan-y; overflow: hidden; cursor: grab; }
   .compass { position: absolute; left: 8px; bottom: 8px; pointer-events: none; line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
   .compass .cbg { fill: rgba(255,255,255,.85); stroke: rgba(0,0,0,.12); }
@@ -3641,16 +3651,16 @@ class Renderer {
       const q = [v.proj(x1, y1, z0), v.proj(x2, y2, z0), v.proj(x2, y2, z1), v.proj(x1, y1, z1)];
       const qp = q.map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ");
       faces.push(`<polygon points="${qp}" fill="${lit ? colors.side : colors.side2}" ${opts.sideExtra || ""} stroke="${colors.edge || "none"}" stroke-width="1"/>`);
-      if (colors.tex) faces.push(`<polygon points="${qp}" fill="url(#tx-${this.uid}-${colors.tex})" pointer-events="none"/>`);
+      if (colors.tex && !this.draft) faces.push(`<polygon points="${qp}" fill="url(#tx-${this.uid}-${colors.tex})" pointer-events="none"/>`);
       // Height shading: a touch of light at the top edge, darker where the side meets the floor.
-      if (this.c.shading !== false && !opts.flat && z1 - z0 > 8) faces.push(`<polygon points="${qp}" fill="url(#sd-${this.uid})" ${opts.sideExtra || ""}/>`);
+      if (this.c.shading !== false && !this.draft && !opts.flat && z1 - z0 > 8) faces.push(`<polygon points="${qp}" fill="url(#sd-${this.uid})" ${opts.sideExtra || ""}/>`);
       if (!opts.noLight) faces.push(this.sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1, opts.wall ? 1.7 : 1));
     }
     if (!opts.noTop) {
       const top = corners.map(([x, y]) => v.proj(x, y, z1));
       const tp = top.map((c) => c.map((n2) => n2.toFixed(1)).join(",")).join(" ");
       faces.push(`<polygon points="${tp}" fill="${colors.top}" ${opts.topExtra || ""} stroke="${colors.edge || "none"}" stroke-width="1"/>`);
-      if (colors.tex) faces.push(`<polygon points="${tp}" fill="url(#tx-${this.uid}-${colors.tex})" pointer-events="none"/>`);
+      if (colors.tex && !this.draft) faces.push(`<polygon points="${tp}" fill="url(#tx-${this.uid}-${colors.tex})" pointer-events="none"/>`);
       if (!opts.noLight) faces.push(this.topLight(corners, z1));
     }
     return faces.join("");
@@ -3694,6 +3704,7 @@ class Renderer {
    * through a wall into the next room. Filled in by svg3d (this._lamps).
    */
   sideLight(qp, x1, y1, x2, y2, nx, ny, z0, z1, reach = 1) {
+    if (this.draft) return "";
     const lamps = this._lamps;
     if (!lamps || !lamps.length) return "";
     const v = this.view3d();
@@ -3737,6 +3748,7 @@ class Renderer {
 
   /** The floor glow of the room's lamps, laid over a top surface at its own height. */
   topLight(corners, z) {
+    if (this.draft) return "";
     const lamps = this._lamps;
     if (!lamps || !lamps.length) return "";
     const n = corners.length;
@@ -3969,6 +3981,7 @@ class Renderer {
    * the others are drawn back to front.
    */
   partsSvg(f, w, h, parts, q) {
+    if (this.draft) parts = parts.filter((p) => !/^book/.test(p[6]));
     const v = this.view3d();
     const box = parts.map((p) => {
       const corners = [[p[0], p[1]], [p[2], p[1]], [p[2], p[3]], [p[0], p[3]]].map(([lx, ly]) => furnitureLocalToWorld(f, w, h, lx, ly));
@@ -4189,6 +4202,28 @@ class Renderer {
     return svg;
   }
 
+  /** { scene: svg text for a picture, live: moving light and tap targets } */
+  split() {
+    const s = this.svg();
+    const u = this.uid;
+    const vb = /viewBox="([^"]+)"/.exec(s)[1];
+    const [, , W, H] = vb.split(" ").map(Number);
+    const m = this.view3d().matrix(0);
+    const seg = {};
+    let scene = s.replace(/<!--L:(\w+)-->([\s\S]*?)<!--\/L-->/g, (_, k, x) => ((seg[k] = x), ""));
+    if (this.draft) scene = scene.replace(/ filter="url\([^"]*"/g, "");
+    scene = scene.replace("<svg ", `<svg width="${W}" height="${H}" `);
+    const layer = (cls, defs, body) => `<svg class="live ${cls}" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">${defs ? `<defs>${defs}</defs>` : ""}${body}</svg>`;
+    let live = "";
+    if (!this.draft) {
+      const defs = [new RegExp(`<filter id="cs-${u}"[\\s\\S]*?</filter>`), new RegExp(`<linearGradient id="tvl-${u}"[\\s\\S]*?</linearGradient>`), new RegExp(`<linearGradient id="tvw-${u}"[\\s\\S]*?</linearGradient>`)].map((re) => (re.exec(s) || [""])[0]).join("");
+      if (/<(polygon|ellipse|path)/.test(seg.air || "")) live += layer("air", defs, `<g transform="${m}">${seg.air}</g>`);
+      if (/<(polygon|ellipse|path|line|circle|polyline|rect)/.test(seg.pulse || "")) live += layer("motion", defs, `<g transform="${m}">${seg.pulse}</g>`);
+      live += layer("taps", "", `<g transform="${m}">${seg.hits || ""}</g>${seg.lamps || ""}`);
+    }
+    return { scene, live, W, H };
+  }
+
   svg3d() {
     const v = this.view3d();
     const P = this.parts();
@@ -4374,7 +4409,7 @@ class Renderer {
       const n0 = items.length;
       drawOne(f);
       // Light from the piece itself (nightstand lamp, LED strip) goes with its 3D body.
-      const fx = this.furnFx3d(f);
+      const fx = this.draft ? "" : this.furnFx3d(f);
       if (fx && items.length > n0) items[items.length - 1].svg += fx;
     });
 
@@ -4397,13 +4432,13 @@ class Renderer {
         ${P.openings}
         <g pointer-events="none">${P.furnitureFloor.join("")}</g>
         <g>${P.glow.join("")}</g>
-        <g pointer-events="none">${P.tvlight.join("")}</g>
+        <!--L:air--><g pointer-events="none">${P.tvlight.join("")}</g><!--/L-->
       </g>
       <g pointer-events="none">${pits.join("")}</g>
       <g transform="${v.matrix(0)}">
         ${P.doorFront}
-        <g>${P.pulses.join("")}</g>
-        <g>${P.hits.join("")}</g>
+        <!--L:pulse--><g>${P.pulses.join("")}</g><!--/L-->
+        <!--L:hits--><g>${P.hits.join("")}</g><!--/L-->
       </g>
       <g pointer-events="none">${ordered.map((i) => i.svg).join("")}</g>
       <g pointer-events="none">${overhead.sort((a, b) => a.z - b.z || a.d - b.d).map((i) => i.svg).join("")}</g>
@@ -5786,7 +5821,7 @@ class Renderer {
 
   /** Tap targets for lamps and LED pieces in 3D, drawn where they appear on screen. */
   lampHits3d() {
-    if (this.edit) return "";
+    if (this.edit || this.draft) return "";
     const v = this.view3d();
     let out = "";
     this.c.furniture.forEach((f, i) => {
@@ -5815,10 +5850,17 @@ class Renderer {
           const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
           pts.push(v.proj(x, y, zTop + 6), v.proj(x, y, zTop - 30));
         });
+      } else if (spec.ac) {
+        // Hangs up on the wall: the target belongs there, not on the floor below it.
+        const zTop = v.wallH * 0.95;
+        [[-5, -5], [w + 5, -5], [w + 5, h + 5], [-5, h + 5]].forEach(([lx, ly]) => {
+          const [x, y] = furnitureLocalToWorld(f, w, h, lx, ly);
+          pts.push(v.proj(x, y, zTop + 2), v.proj(x, y, Math.max(0, zTop - Math.max(10, spec.z))));
+        });
       } else furnitureCorners(f, w, h).forEach(([x, y]) => pts.push(v.proj(x, y, 0), v.proj(x, y, spec.z)));
       out += `<polygon class="room-hit" data-lamp="${i}" fill="transparent" points="${hull(pts).map((p2) => p2.map((n2) => n2.toFixed(1)).join(",")).join(" ")}"/>`;
     });
-    return out;
+    return `<!--L:lamps-->${out}<!--/L-->`;
   }
 
   /**
@@ -6048,7 +6090,7 @@ class GlowFloorplanCard extends HTMLElement {
       this._loading = true;
       this._loadShared();
     }
-    this._render(false);
+    if (first || this._needsLook(hass)) this._render(false);
     setLang(this._config, hass);
     if (this._kiosk) this._renderKioskSide();
     // A doorbell ring is shown for RING_MS: draw again when it ends.
@@ -6181,6 +6223,100 @@ class GlowFloorplanCard extends HTMLElement {
   }
 
   /** The renderer for the current floor, view and turn angle. */
+  /** False when nothing the plan shows has changed since the last look (every 20 s it looks anyway, for clock-driven pieces). */
+  _needsLook(hass) {
+    const w = this._watch;
+    const now = Date.now();
+    if (w && !this._tl && now - w.at < 20000 && w.themes === hass.themes && w.lang === hass.language && w.user === hass.user && w.entities === hass.entities && w.ids.every((id) => hass.states[id] === w.states[id])) return false;
+    const ids = new Set();
+    let live = false;
+    this._config.floors.forEach((_, i) => {
+      const fv = floorView(this._config, i);
+      new Renderer(fv, hass).entityIds().forEach((id) => ids.add(id));
+      if (fv.devices.some((d) => doorbellEvents(hass, d).length)) live = true;
+    });
+    if (this._config.guest_entity) ids.add(this._config.guest_entity);
+    this._watch = live ? null : { at: now, ids: [...ids], states: hass.states, themes: hass.themes, lang: hass.language, user: hass.user, entities: hass.entities };
+    return true;
+  }
+
+  /** Touch screens get the plan as a picture (phone_mode: true/false overrides). */
+  _pictureMode(r) {
+    if (!r.is3d || this._tl || this._bmpBad) return false;
+    const o = this._config.phone_mode;
+    return o !== undefined ? !!o : !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  }
+
+  /** Draws a plan picture into the canvas; the newest request wins. */
+  _paint(sp, done) {
+    this._paintTok = (this._paintTok || 0) + 1;
+    const tok = this._paintTok;
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([sp.scene], { type: "image/svg+xml" }));
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      if (tok === this._paintTok) {
+        this._img = { img, W: sp.W, H: sp.H, draft: !sp.live };
+        this._blit();
+      }
+      if (done) done();
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      console.warn("glow-floorplan: picture mode failed, drawing normally");
+      this._bmpBad = true;
+      this._sig = "";
+      if (!this._turning) this._render(true);
+      if (done) done();
+    };
+    img.src = url;
+  }
+
+  /** Copies the picture to the canvas, sharper when zoomed in. */
+  _blit() {
+    const p = this._img;
+    const cv = this._cv;
+    if (!p || !cv) return;
+    const w = cv.clientWidth || (this.getBoundingClientRect().width - 2) || 400;
+    const h = (w * p.H) / p.W;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const z = p.draft || !this._zoom ? 1 : this._zoom.z;
+    const k = p.draft ? Math.min(dpr, 1.5) : Math.min(dpr * z, Math.sqrt((this._maxPx || 5e6) / (w * h)));
+    const cw = Math.round(w * k);
+    const ch = Math.round(h * k);
+    if (cv.width !== cw || cv.height !== ch) {
+      cv.width = cw;
+      cv.height = ch;
+    }
+    this._blitZ = z;
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(p.img, 0, 0, cw, ch);
+    // Safari draws nothing, without an error, when the picture is too large for it: try smaller.
+    if (p.draft || !this._blank(cv)) return;
+    if (cw * ch > 1e6) {
+      this._maxPx = (cw * ch) / 2;
+      this._blit();
+    } else {
+      this._bmpBad = true;
+      this._sig = "";
+      if (!this._turning) this._render(true);
+    }
+  }
+
+  /** True when nothing at all was drawn. */
+  _blank(cv) {
+    try {
+      const t = this._probe || (this._probe = document.createElement("canvas"));
+      t.width = t.height = 24;
+      const g = t.getContext("2d", { willReadFrequently: true });
+      g.drawImage(cv, 0, 0, 24, 24);
+      return !g.getImageData(0, 0, 24, 24).data.some((v) => v);
+    } catch (e) {
+      return false; // not allowed to look: assume it is fine
+    }
+  }
+
   _makeRenderer() {
     const view = this._config.view_toggle === false ? (this._config.view === "3d" ? "3d" : "2d") : this._currentView();
     const fi = this._currentFloor();
@@ -6208,6 +6344,7 @@ class GlowFloorplanCard extends HTMLElement {
   _render(force) {
     if (!this._config || !this._hass) return;
     setLang(this._config, this._hass);
+    if (force) this._watch = null;
     if (this._turning) return; // redrawn when the gesture ends
     const { r, view, fi, turnable, angle } = this._makeRenderer();
     let sig = LANG + view + fi + this._wallMode() + (angle === null ? "" : angle.toFixed(1)) + r.signature();
@@ -6237,11 +6374,12 @@ class GlowFloorplanCard extends HTMLElement {
       }).join("")}</div>`;
     const kiosk = this._kioskOn();
     const tlb = this._tlButton();
+    const pic = this._pictureMode(r) ? r.split() : null;
     const plan = (bar, style) => `<div class="outer">
           ${bar ? `<div class="toolbar">${bar}</div>` : ""}
-          <div class="wrap${turnable ? " turn" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
+          <div class="wrap${turnable ? " turn" : ""}${turnable && this._zoom && this._zoom.z > 1.01 ? " zoomed" : ""}" style="aspect-ratio:${fr.ratio}${style || ""}">
             <div class="zoom" style="${this._zoomCss(turnable)}">
-              ${r.svg()}
+              ${pic ? `<i class="cvslot"></i>${pic.live}` : r.svg()}
               ${this._tlOverlay(r, fr)}
               <div class="layer">${r.devicesHtml()}</div>
             </div>
@@ -6279,6 +6417,27 @@ class GlowFloorplanCard extends HTMLElement {
         ${plan(floors || toggle || reset || tlb ? `${floors}${tlb}${reset}${toggle}` : "")}
       </ha-card>`;
       localize(this._body());
+    }
+    const slot = this.shadowRoot.querySelector(".cvslot");
+    if (slot) {
+      if (!this._cv) {
+        this._cv = document.createElement("canvas");
+        this._cv.className = "plan";
+      }
+      // Another floor or view: an empty frame reads better than the wrong floor.
+      const key = view + fi;
+      if (this._cvKey !== key) this._cv.width = this._cv.width;
+      this._cvKey = key;
+      slot.replaceWith(this._cv);
+      this._paint(pic);
+      if (!this._cvRO && window.ResizeObserver) {
+        this._cvRO = new ResizeObserver(() => {
+          const w = this._cv.clientWidth;
+          if (w && this._cvW && Math.abs(w - this._cvW) > 2 && !this._turning) this._blit();
+          this._cvW = w || this._cvW;
+        });
+        this._cvRO.observe(this._cv);
+      }
     }
     const tb = this.shadowRoot.querySelector(".tlbtn");
     if (tb) tb.addEventListener("click", () => (this._tl ? this._tlClose() : this._tlOpen()));
@@ -6354,7 +6513,8 @@ class GlowFloorplanCard extends HTMLElement {
   /**
    * One finger (or the mouse) dragged sideways turns the house; two fingers
    * pinch to zoom, move to pan and twist to turn. A vertical swipe still
-   * scrolls the page. Ctrl + wheel (and a trackpad pinch) zooms on desktop.
+   * scrolls the page. Zoomed in, one finger (or the mouse) moves the plan
+   * instead, and Shift + drag turns it. Ctrl + wheel (and a trackpad pinch) zooms on desktop.
    * The angle is remembered per dashboard; the ⟲ button resets it.
    */
   _bindTurn(wrap) {
@@ -6365,6 +6525,7 @@ class GlowFloorplanCard extends HTMLElement {
     const applyZoom = () => {
       const el = zoomEl();
       if (el) el.style.transform = this._zoomCss(true).replace("transform:", "");
+      wrap.classList.toggle("zoomed", !!this._zoom && this._zoom.z > 1.01);
     };
     const defAngle = () => {
       const o = this._config.view_3d || {};
@@ -6379,6 +6540,27 @@ class GlowFloorplanCard extends HTMLElement {
         const el = zoomEl();
         if (!el) return;
         const { r } = this._makeRenderer();
+        if (this._cv && this._cv.isConnected && this._pictureMode(r)) {
+          // One picture at a time; the latest angle is drawn when the last one is ready.
+          if (this._drafting) return void (this._draftAgain = true);
+          this._drafting = true;
+          r.draft = true;
+          wrap.classList.add("drafting");
+          const sp = r.split();
+          this._paint({ ...sp, live: "" }, () => {
+            this._drafting = false;
+            if (!this._turning) return;
+            const ly = wrap.querySelector(".layer");
+            if (ly) ly.innerHTML = r.devicesHtml();
+            const cp2 = wrap.querySelector(".compass");
+            if (cp2) cp2.outerHTML = r.compassHtml();
+            if (this._draftAgain) {
+              this._draftAgain = false;
+              redraw();
+            }
+          });
+          return;
+        }
         el.innerHTML = `${r.svg()}<div class="layer">${r.devicesHtml()}</div>`;
         const cp = wrap.querySelector(".compass");
         if (cp) cp.outerHTML = r.compassHtml();
@@ -6389,6 +6571,12 @@ class GlowFloorplanCard extends HTMLElement {
       const [a, b] = [...pts.values()];
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(b.y - a.y, b.x - a.x) };
     };
+    // Samsung Internet zooms the page on a pinch whatever touch-action says: claim those touches.
+    const claim = (ev) => {
+      if (ev.cancelable && (ev.touches.length > 1 || (ev.type === "touchmove" && wrap.classList.contains("zoomed")))) ev.preventDefault();
+    };
+    wrap.addEventListener("touchstart", claim, { passive: false });
+    wrap.addEventListener("touchmove", claim, { passive: false });
     wrap.addEventListener("pointerdown", (ev) => {
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       const rect = wrap.getBoundingClientRect();
@@ -6413,7 +6601,18 @@ class GlowFloorplanCard extends HTMLElement {
       if (g.kind === "maybe") {
         const dx = ev.clientX - g.x0;
         const dy = ev.clientY - g.y0;
-        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (g.zoom.z > 1.01 && !ev.shiftKey) {
+          if (Math.hypot(dx, dy) > 6) {
+            g.kind = "pan";
+            this._turning = true;
+            wrap.classList.add("dragging");
+            try {
+              wrap.setPointerCapture(ev.pointerId);
+            } catch (e) {
+              /* ignore */
+            }
+          }
+        } else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           g.kind = "turn";
           this._turning = true;
           wrap.classList.add("dragging");
@@ -6424,7 +6623,12 @@ class GlowFloorplanCard extends HTMLElement {
           }
         } else if (Math.abs(dy) > 10) g.kind = "scroll";
       }
-      if (g.kind === "turn") {
+      if (g.kind === "pan") {
+        this._gestureAt = Date.now();
+        this._zoom = { z: g.zoom.z, tx: g.zoom.tx + ev.clientX - g.x0, ty: g.zoom.ty + ev.clientY - g.y0 };
+        this._clampZoom(g.rect.width, g.rect.height);
+        applyZoom();
+      } else if (g.kind === "turn") {
         this._gestureAt = Date.now();
         this._angle = (((g.angle + (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
         redraw();
@@ -6440,7 +6644,8 @@ class GlowFloorplanCard extends HTMLElement {
         this._clampZoom(g.rect.width, g.rect.height);
         applyZoom();
         const twist = ((m.t - g.m0.t) * 180) / Math.PI;
-        if (Math.abs(twist) > 4) {
+        if (g.twisting || Math.abs(twist) > (this._cv && this._cv.isConnected ? 12 : 4)) {
+          g.twisting = true;
           this._angle = (((g.angle - twist) % 360) + 360) % 360;
           redraw();
         }
@@ -6449,16 +6654,33 @@ class GlowFloorplanCard extends HTMLElement {
     const end = (ev) => {
       if (!pts.has(ev.pointerId)) return;
       pts.delete(ev.pointerId);
-      if (g && (g.kind === "turn" || g.kind === "pinch")) this._gestureAt = Date.now();
+      if (g && (g.kind === "turn" || g.kind === "pinch" || g.kind === "pan")) this._gestureAt = Date.now();
       if (pts.size) {
-        if (g && g.kind === "pinch") g = { kind: "done" }; // one finger left: stop, no turning
+        if (g && g.kind === "pinch") {
+          // One finger left: it goes on moving the plan when zoomed in, but never turns it.
+          const [pt] = [...pts.values()];
+          g = this._zoom.z > 1.01 ? { kind: "pan", x0: pt.x, y0: pt.y, zoom: { ...this._zoom }, rect: g.rect, angle: g.angle, turned: g.twisting || g.turned } : { kind: "done", turned: g.twisting || g.turned };
+        }
         return;
       }
       wrap.classList.remove("dragging");
       const wasTurning = this._turning;
       this._turning = false;
+      const turned = g && (g.kind === "turn" || g.twisting || g.turned);
       g = null;
       if (!wasTurning) return;
+      // Only moved or zoomed: the picture is still right, it just needs to be sharp again.
+      const rb = this.shadowRoot.querySelector(".resetbtn");
+      if (!turned && this._cv && this._cv.isConnected && !!rb === (this._angle !== null || (this._zoom && this._zoom.z > 1.01))) {
+        clearTimeout(this._sharpT);
+        this._sharpT = setTimeout(() => {
+          if (!this._turning && this._cv.isConnected) {
+            if (this._blitZ !== (this._zoom ? this._zoom.z : 1)) this._blit();
+            if (this._hass) this._render(false);
+          }
+        }, 250);
+        return;
+      }
       cancelAnimationFrame(this._raf);
       this._raf = 0;
       try {

@@ -299,9 +299,17 @@ view_3d:
 
 ### Turn and zoom
 
-In 3D, drag the plan sideways (finger or mouse) to turn the house all the way round. Pinch with two fingers to zoom in on a room and move them to pan; twist them to turn. On a computer, Ctrl + scroll wheel (or a trackpad pinch) zooms. A vertical swipe still scrolls the dashboard, and a tap right after turning does not switch anything.
+In 3D, drag the plan sideways (finger or mouse) to turn the house all the way round. Pinch with two fingers to zoom in on a room and move them to pan; twist them to turn. Once zoomed in, one finger (or the mouse) moves the plan; hold Shift while dragging to turn it. On a computer, Ctrl + scroll wheel (or a trackpad pinch) zooms. When not zoomed in, a vertical swipe still scrolls the dashboard, and a tap right after turning does not switch anything.
 
 The angle is remembered per dashboard in that browser. **⟲** next to the 2D/3D switch goes back to the configured angle and no zoom.
+
+### Phones and tablets
+
+A detailed 3D plan is thousands of shapes, too many for a phone to redraw for every frame. On touch screens the card therefore draws the 3D plan once as a picture and moves that; tap targets and moving light stay live on top. While you turn the house it is drawn in a simpler version, and in full again when you let go. If a browser cannot make the picture, the card draws the plan as before.
+
+```yaml
+phone_mode: true   # true: always as a picture, false: never (default: on touch screens)
+```
 
 ### Real light and sun
 
