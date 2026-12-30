@@ -303,6 +303,14 @@ In 3D, drag the plan sideways (finger or mouse) to turn the house all the way ro
 
 The angle is remembered per dashboard in that browser. **⟲** next to the 2D/3D switch goes back to the configured angle and no zoom.
 
+### Phones and tablets
+
+A detailed 3D plan is thousands of shapes, too many for a phone to redraw for every frame. On touch screens the card therefore draws the 3D plan once as a picture and moves that; tap targets and moving light stay live on top. While you turn the house it is drawn in a simpler version, and in full again when you let go. If a browser cannot make the picture, the card draws the plan as before.
+
+```yaml
+phone_mode: true   # true: always as a picture, false: never (default: on touch screens)
+```
+
 ### Real light and sun
 
 In 3D each lamp lights more than the floor: the walls and furniture of its own room catch its colour, brightest close to the lamp and on surfaces that face it, and the light stops at the walls.
