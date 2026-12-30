@@ -6387,7 +6387,7 @@ class GlowFloorplanCard extends HTMLElement {
     };
     const mid = () => {
       const [a, b] = [...pts.values()];
-      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(b.y - a.y, b.x - a.x) };
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, t: Math.atan2(a.y - b.y, b.x - a.x) }; // t: anticlockwise, like the turn below
     };
     wrap.addEventListener("pointerdown", (ev) => {
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -6426,7 +6426,7 @@ class GlowFloorplanCard extends HTMLElement {
       }
       if (g.kind === "turn") {
         this._gestureAt = Date.now();
-        this._angle = (((g.angle + (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
+        this._angle = (((g.angle - (ev.clientX - g.x0) * 0.45) % 360) + 360) % 360;
         redraw();
       } else if (g.kind === "pinch" && pts.size === 2) {
         this._gestureAt = Date.now();
