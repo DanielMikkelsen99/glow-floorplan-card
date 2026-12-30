@@ -189,6 +189,7 @@ furniture:
     w: 150               # optional, defaults per type
     h: 165
     rotation: 90         # degrees, about the centre
+    height: 45           # optional: another height in 3D
 ```
 
 **Colours:** `color: "#2b2b2d"` paints a piece and `color2` its wood parts or worktop (on beds: bedding and frame). Pick them in the furniture editor; ✕ goes back to the default colour.

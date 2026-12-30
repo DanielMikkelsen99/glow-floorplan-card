@@ -548,6 +548,7 @@ const EN = {
   "Dybde": "Depth",
   "LED i bunden": "LED underneath",
   "Drejning": "Rotation",
+  "1 enhed ≈ 1,2 cm": "1 unit ≈ 1.2 cm",
   "LED-side": "LED side",
   "Automatisk (forside)": "Automatic (front)",
   "Automatisk (hele vejen rundt)": "Automatic (all the way round)",
@@ -2156,8 +2157,15 @@ function floorPatterns(u, mode) {
   ].join("");
 }
 
+/** Pieces that can be given another height (`height`); lamps, cars and flat or hanging pieces have their own. */
+function hasHeight(f) {
+  const s = FURNITURE[f.type];
+  return !!s && s.z > 3 && f.type !== "toilet" && !["lamp", "car", "xmas", "outdoor", "climate", "flat", "down"].some((k) => s[k]);
+}
+
 function furnitureSize(f) {
-  const spec = FURNITURE[f.type] || { w: 80, h: 60, z: 40 };
+  let spec = FURNITURE[f.type] || { w: 80, h: 60, z: 40 };
+  if (Number(f.height) > 0 && hasHeight(f)) spec = { ...spec, z: Number(f.height) };
   return [Number(f.w) || spec.w, Number(f.h) || spec.h, spec];
 }
 
@@ -8800,9 +8808,11 @@ class GlowFloorplanCardEditor extends HTMLElement {
       f.type = inp.value;
       delete f.w;
       delete f.h;
+      delete f.height;
     }
     if (key === "w") inp.value ? (f.w = Math.max(10, Number(inp.value))) : delete f.w;
     if (key === "h") inp.value ? (f.h = Math.max(10, Number(inp.value))) : delete f.h;
+    if (key === "height") Number(inp.value) > 0 ? (f.height = Number(inp.value)) : delete f.height;
     if (key === "rotation") Number(inp.value) ? (f.rotation = Number(inp.value)) : delete f.rotation;
     if (key === "entity") inp.value.trim() ? (f.entity = inp.value.trim()) : delete f.entity;
     if (key === "threshold") inp.value === "" ? delete f.threshold : (f.threshold = Number(inp.value));
@@ -8901,6 +8911,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
         <h3>Møbel</h3>
         <label>Type</label><select data-f="type">${furnitureOptions("").replace(/<option value="">[^<]*<\/option>/, "").replace(`value="${f.type}"`, `value="${f.type}" selected`)}</select>
         <label>Størrelse</label><div class="grid2"><input data-f="w" type="number" title="Bredde" value="${w}"><input data-f="h" type="number" title="Dybde" value="${h}"></div>
+        ${hasHeight(f) ? `<label>Højde</label><div class="grid2"><input data-f="height" type="number" step="5" min="5" placeholder="${FURNITURE[f.type].z}" value="${f.height ?? ""}"><span class="hint">1 enhed ≈ 1,2 cm</span></div>` : ""}
         ${f.type === "tv" ? `<label>Enhed</label><input data-f="entity" list="ents" placeholder="sensor.fjernsyn_power (valgfri)" value="${esc(f.entity || "")}">
         <label>Standby under</label><div class="grid2"><input data-f="threshold" type="number" step="0.5" placeholder="5" value="${f.threshold === undefined ? "" : f.threshold}"><span class="hint">W – over det lyser skærmen</span></div>` : ""}
         ${(() => {
