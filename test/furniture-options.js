@@ -64,11 +64,15 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright');
       root.querySelector('[data-clear-floor]').click();
       if (draw() !== plain) out.stuck.push(`floor ${k}`);
     }
+    // An air conditioner stays above the desk it hangs over.
+    card.setConfig({ size: [800, 600], devices: [], rooms, view: '3d', furniture: [{ type: 'desk_simple', x: 300, y: 64 }, { type: 'air_conditioner', x: 310, y: 64 }] });
+    const ac = card._makeRenderer().r.c.furniture[1];
+    out.acStays = Math.abs(ac.x - 310) < 1 && Math.abs(ac.y - 64) < 1;
     return out;
   });
   await b.close();
   console.log(JSON.stringify(r));
-  const ok = r.types > 40 && r.fields > 100 && r.floors > 10 && !r.dead.length && !r.stuck.length && !errs.length;
+  const ok = r.types > 40 && r.fields > 100 && r.floors > 10 && !r.dead.length && !r.stuck.length && r.acStays && !errs.length;
   if (errs.length) console.log(errs);
   console.log(ok ? 'OK' : 'FAIL');
   process.exit(ok ? 0 : 1);

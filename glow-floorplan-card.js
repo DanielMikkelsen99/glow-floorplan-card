@@ -2950,6 +2950,7 @@ class Renderer {
       if (Math.abs(ax - bx) < 1) obstacles.push([ax - th, Math.min(ay, by), ax + th, Math.max(ay, by)]);
       else if (Math.abs(ay - by) < 1) obstacles.push([Math.min(ax, bx), ay - th, Math.max(ax, bx), ay + th]);
     }
+    const wallCount = obstacles.length;
     const rectsOf = (f, dx, dy) => {
       const [w, h, spec] = furnitureSize(f);
       const parts = furniture3dParts(f.type, w, h, spec.z, q);
@@ -2971,13 +2972,15 @@ class Renderer {
         out.push(f);
         continue;
       }
+      // An air conditioner hangs above the furniture: only walls move it, and it is in nobody's way.
+      const block = fs.ac ? obstacles.slice(0, wallCount) : obstacles;
       let dx = 0;
       let dy = 0;
       for (let it = 0; it < 16; it++) {
         const mine = rectsOf(f, dx, dy);
         let hit = null;
         for (const r of mine) {
-          for (const o of obstacles) {
+          for (const o of block) {
             const ox = Math.min(r[2], o[2]) - Math.max(r[0], o[0]);
             const oy = Math.min(r[3], o[3]) - Math.max(r[1], o[1]);
             if (ox > 0.5 && oy > 0.5) {
@@ -2998,7 +3001,7 @@ class Renderer {
         f.y += dy;
       }
       out.push(f);
-      if (f.type !== "stairs_down") obstacles.push(...rectsOf(f, 0, 0));
+      if (f.type !== "stairs_down" && !fs.ac) obstacles.push(...rectsOf(f, 0, 0));
     }
     return out;
   }
@@ -4614,7 +4617,19 @@ class Renderer {
           overhead.push({ d: v.depth(cx, cy), z: z1, svg: band(0, 1, z1, dark) + [0.06, 0.26, 0.46, 0.66, 0.86].map((a) => band(a, a + 0.09, z1 + 0.5, col)).join("") });
           return;
         }
-        items.push({ d: v.depth(cx, cy), foot: corners, z: z1, svg: this.prism(corners, z0, z1, col) });
+        // Drawn over the furniture standing under it, otherwise in its place among walls and furniture.
+        const bb = (g) => {
+          const c = furnitureCorners(g, ...furnitureSize(g));
+          return [0, 1].flatMap((k) => [Math.min(...c.map((p2) => p2[k])), Math.max(...c.map((p2) => p2[k]))]);
+        };
+        const me = bb(f);
+        const under = this.c.furniture.some((g) => {
+          const gs = FURNITURE[g.type] || {};
+          if (g === f || gs.flat || gs.lamp || gs.ac || gs.down) return false;
+          const o = bb(g);
+          return Math.min(me[1], o[1]) - Math.max(me[0], o[0]) > 1 && Math.min(me[3], o[3]) - Math.max(me[2], o[2]) > 1;
+        });
+        (under ? overhead : items).push({ d: v.depth(cx, cy), foot: corners, z: z1, svg: this.prism(corners, z0, z1, col) });
         return;
       }
       if (spec.radiator) {
