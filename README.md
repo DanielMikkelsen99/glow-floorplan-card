@@ -191,6 +191,8 @@ furniture:
     rotation: 90         # degrees, about the centre
 ```
 
+**Colours:** `color: "#2b2b2d"` paints a piece and `color2` its wood parts or worktop (on beds: bedding and frame). Pick them in the furniture editor; ✕ goes back to the default colour.
+
 `nightstand` (natbord with a small lamp), `bathtub`, `sink` (washbasin on a cabinet), `bookshelf` (shelves full of books), `crib` (tremmeseng with bars), `plant` (potted plant with leaves) and `rug` (lies flat on the floor under the other furniture; never moved by `avoid_overlap`).
 
 Bathroom and kitchen: `toilet` (cistern, bowl and seat in 3D), `shower` (a tray with a shower head) and `shower_cabin` (glass walls on the front and right side), `washbasin` (wall-hung), `counter` (a plain worktop with cupboard fronts, no sink or hob), `kitchen_island` (the worktop overhangs the front, so `bar_stool`s fit under it) and `fridge` (tall). Living and work: `tv_bench`, `floor_lamp`, `side_table`, `bench`, `desk_simple` (a desk without a chair) and `office_chair`.

@@ -554,6 +554,11 @@ const EN = {
   "Radiatoren gløder varmt, når den varmer. Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.": "The radiator glows warm while it heats. Hold it for − and + (0.5 °C at a time); tap for details. The front is the long side facing into the room.",
   "Blæser blå luft, når den køler (rød, når den varmer). Hold på den for − og + (0,5 °C ad gangen); tryk for detaljer. Forsiden er den lange side, der vender ind i rummet.": "Blows blue air while it cools (red while it heats). Hold it for − and + (0.5 °C at a time); tap for details. The front is the long side facing into the room.",
   "Farve": "Colour",
+  "Sengetøj": "Bedding",
+  "Sengestel": "Bed frame",
+  "Træ / bordplade": "Wood / worktop",
+  "Standardfarve": "Default colour",
+  "Brug standardfarven": "Use the default colour",
   "Hvid": "White",
   "Sort": "Black",
   "Sølv": "Silver",
@@ -1577,6 +1582,41 @@ const FURN_PALETTE = {
   day: { fur: "#fbfaf8", line: "#bdb6ab", accent: "#e9e5df", soft: "#f6f4f0", wood: "#d2aa7c", metal: "#c9ccd1", side: "#e4e1dc", side2: "#d4d0ca", screen: "#2a2f3a", screenEdge: "#565e70", woodSide: "#bb9165", woodSide2: "#a98055", fabric: "#e8e4dd", fabricSide: "#d8d3cb", fabricSide2: "#c9c3ba", leg: "#5f5146", linen: "#ffffff", linenSide: "#eceae6", linenSide2: "#dfdcd7", throw: "#8e949d", throwSide: "#7b818a", throwSide2: "#6d737c", pot: "#c98a63", potSide: "#b07650", potSide2: "#9c6744", leaf: "#6f9a5b", leaf2: "#55804a", leaf3: "#8db574", rug: "#cfc6b8", rugEdge: "#b9ae9d", water: ["#bcd9ea", "#a9cbe0", "#98bdd4"], glass: ["#dff0fa", "#cfe6f6", "#bcdcf0", "#a9c8dd"], book: ["#7d8fa6", "#b9785f", "#d7c28f", "#7f9c84", "#a97f9b"] },
   night: { fur: "#5e5851", line: "#7d746a", accent: "#524c46", soft: "#58524c", wood: "#6a5644", metal: "#6b655e", side: "#4b4641", side2: "#413c38", screen: "#1a1a1c", screenEdge: "#3e3b38", woodSide: "#584736", woodSide2: "#4c3d2f", fabric: "#5b554f", fabricSide: "#4e4944", fabricSide2: "#45403b", leg: "#2c2620", linen: "#6c665f", linenSide: "#5e5852", linenSide2: "#544e48", throw: "#43403c", throwSide: "#393634", throwSide2: "#312f2d", pot: "#6b4a36", potSide: "#5a3e2d", potSide2: "#4d3526", leaf: "#3d5636", leaf2: "#30472b", leaf3: "#4c6a42", rug: "#4d4a47", rugEdge: "#3f3c39", water: ["#4a5a66", "#41505c", "#3a4752"], glass: ["#6c7f8a", "#56697a", "#4c5e6e", "#7d909c"], book: ["#3f4a5a", "#5e4135", "#655a44", "#40503f", "#56434f"] },
 };
+
+/**
+ * A piece's own colours (hex): `color` paints it, `color2` its wood parts or worktop.
+ * Beds paint the bedding, rugs the rug. Without them the palette is used as it is.
+ */
+const isHex = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+function furnTint(q, f, mode) {
+  if ((FURNITURE[f.type] || {}).car || (!isHex(f.color) && !isHex(f.color2))) return q;
+  const night = mode === "night";
+  const shades = (c) => [0, 0.12, 0.22].map((k) => hexMix(night ? hexMix(c, "#1c1814", 0.5) : c, "#000000", k));
+  const o = { ...q };
+  const set = (c, groups) => {
+    const s = shades(c);
+    groups.forEach((g) => g.forEach((k, i) => (o[k] = s[i])));
+  };
+  const wood = [["wood", "woodSide", "woodSide2"]];
+  const linen = ["linen", "linenSide", "linenSide2"];
+  if (isHex(f.color)) {
+    if (/_bed$/.test(f.type)) set(f.color, [["throw", "throwSide", "throwSide2"], linen]);
+    else if (f.type === "rug") set(f.color, [["rug", "rugEdge"]]);
+    else set(f.color, [["fur", "side", "side2"], ["fabric", "fabricSide", "fabricSide2"], ["soft", "accent"], ...(f.type === "fridge" ? [linen] : []), ...(isHex(f.color2) ? [] : wood)]);
+  }
+  if (isHex(f.color2)) set(f.color2, wood);
+  return o;
+}
+
+/** Which colours a piece can be given in the editor: [key, label, palette colour it replaces]. */
+function furnColourFields(f) {
+  const s = FURNITURE[f.type] || {};
+  if (s.car || s.lamp || s.xmas || s.outdoor || s.climate || (s.flat && f.type !== "rug") || /^(tv|plant|shower|shower_cabin|washbasin)$/.test(f.type)) return [];
+  if (/_bed$/.test(f.type)) return [["color", "Sengetøj", "throw"], ["color2", "Sengestel", "wood"]];
+  if (f.type === "rug") return [["color", "Farve", "rug"]];
+  if (/^(sofa.*|armchair|cabinet|fridge|bar_stool|toilet|bathtub|garden_lounge|office_chair|stairs|stairs_down)$/.test(f.type)) return [["color", "Farve", "fur"]];
+  return [["color", "Farve", "fur"], ["color2", "Træ / bordplade", "wood"]];
+}
 
 /** Colours for a 3D furniture part by material. */
 function partColors(kind, q) {
@@ -3142,11 +3182,11 @@ class Renderer {
       }
       if (fspec.flat) {
         // Rugs lie flat on the floor in both views, under everything else.
-        (this.is3d ? out.furnitureFloor : out.rugs).push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
+        (this.is3d ? out.furnitureFloor : out.rugs).push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, furnTint(q, f, this.mode()))}</g>`);
       } else if (this.is3d) {
         // Chairs are built as real 3D parts (furniture3dParts), nothing lies flat.
       } else {
-        out.furniture.push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, q)}</g>`);
+        out.furniture.push(`<g transform="${t}">${furnitureDrawing(f.type, w, h, furnTint(q, f, this.mode()))}</g>`);
         const spec = FURNITURE[f.type] || {};
         if (shade && !spec.down && spec.z > 10) {
           // Seen from above, light from the upper left: a soft shadow down and to the right.
@@ -4264,9 +4304,9 @@ class Renderer {
     }
     items.push(...this.coverItems3d(t));
 
-    const q = P.q;
-    const furnCol = { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
     const drawOne = (f) => {
+      const q = furnTint(P.q, f, this.mode());
+      const furnCol = { top: q.fur, side: q.side, side2: q.side2, edge: q.line };
       const [w, h, spec] = furnitureSize(f);
       const z = spec.z;
       const [cx, cy] = [f.x + w / 2, f.y + h / 2];
@@ -7552,6 +7592,8 @@ const EDITOR_STYLES = `
     background: var(--card-background-color, #fff); color: var(--primary-text-color); width: 100%; box-sizing: border-box;
   }
   .panel input[type=checkbox] { width: auto; }
+  .panel .colourrow { display: flex; align-items: center; gap: 8px; }
+  .panel .colourrow input[type=color] { width: 56px; height: 32px; padding: 2px; cursor: pointer; }
   .panel .row { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 `;
@@ -8121,6 +8163,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     root.querySelectorAll("[data-r]").forEach((inp) => inp.addEventListener("change", () => this._roomField(inp.dataset.r, inp)));
     root.querySelectorAll("[data-o]").forEach((inp) => inp.addEventListener("change", () => this._opField(inp.dataset.o, inp)));
     root.querySelectorAll("[data-w]").forEach((inp) => inp.addEventListener("change", () => this._doorField(inp.dataset.w, inp)));
+    root.querySelectorAll("[data-clear]").forEach((b) => b.addEventListener("click", () => this._furnField(b.dataset.clear, { value: "" })));
     root.querySelectorAll("[data-f]").forEach((inp) => inp.addEventListener("change", () => this._furnField(inp.dataset.f, inp)));
     root.querySelectorAll("[data-area]").forEach((b) => b.addEventListener("click", () => {
       const ri = this._sel && this._sel.i;
@@ -8596,12 +8639,25 @@ class GlowFloorplanCardEditor extends HTMLElement {
     return carEntities(this._hass, rest)[key] || "";
   }
 
+  /** Colour pickers for a piece; colours already used in the home are offered first. */
+  _colourFields(f) {
+    const fields = furnColourFields(f);
+    if (!fields.length) return "";
+    const floors = this._full && this._full.floors ? this._full.floors : [this._config];
+    const used = [...new Set(floors.flatMap((fl) => (fl.furniture || []).flatMap((x) => [x.color, x.color2])).filter(isHex).map((c) => c.toLowerCase()))].slice(0, 24);
+    return `<datalist id="furn-colours">${used.map((c) => `<option value="${c}"></option>`).join("")}</datalist>` + fields
+      .map(([k, label, part]) => `<label>${label}</label><div class="colourrow"><input type="color" list="furn-colours" data-f="${k}" value="${isHex(f[k]) ? f[k] : FURN_PALETTE.day[part]}">${isHex(f[k])
+        ? `<span class="hint" data-nt>${esc(f[k])}</span><button data-clear="${k}" title="Brug standardfarven">✕</button>` : `<span class="hint">Standardfarve</span>`}</div>`).join("");
+  }
+
   _furnField(key, inp) {
     const f = this._config.furniture[this._sel.i];
     const [w, h] = furnitureSize(f);
     const cx = f.x + w / 2;
     const cy = f.y + h / 2;
     if (key === "type") {
+      // A car's colour is a name, other pieces have a hex colour: never carry one over to the other.
+      if (!!(FURNITURE[f.type] || {}).car !== !!(FURNITURE[inp.value] || {}).car) delete f.color;
       f.type = inp.value;
       delete f.w;
       delete f.h;
@@ -8616,6 +8672,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     if (key === "hang") Number(inp.value) > 0 ? (f.hang = Number(inp.value)) : delete f.hang;
     if (key === "shade") inp.value ? (f.shade = inp.value) : delete f.shade;
     if (key === "color") inp.value && inp.value !== "white" ? (f.color = inp.value) : delete f.color;
+    if (key === "color2") inp.value ? (f.color2 = inp.value) : delete f.color2;
     if (key === "strip_at") inp.value === "cabinet" ? delete f.strip_at : (f.strip_at = inp.value);
     if (key === "charging") inp.value.trim() ? (f.charging = inp.value.trim()) : delete f.charging;
     for (const k2 of ["battery", "range", "climate", "defrost"]) if (key === k2) inp.value.trim() ? (f[k2] = inp.value.trim()) : delete f[k2];
@@ -8627,7 +8684,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
     f.y = Math.round(cy - nh / 2);
     this._emit();
     this._renderStage();
-    if (key === "type" || key === "light") this._renderPanel();
+    if (key === "type" || key === "light" || key === "color" || key === "color2") this._renderPanel();
   }
 
   /** Window-level drag so the stage can be re-rendered live while dragging. */
@@ -8764,6 +8821,7 @@ class GlowFloorplanCardEditor extends HTMLElement {
             + (spec.lamp === "hang" ? `<label>Højde</label><div class="grid2"><input data-f="hang" type="number" step="5" placeholder="140" value="${f.hang ?? ""}"><span class="hint">underkant over gulv (140 ≈ 1,7 m)</span></div>` : "")
             + (lamp ? `<div class="hint" style="grid-column:1/-1">Tryk på lampen på kortet tænder/slukker den; hold for detaljer.</div>` : "");
         })()}
+        ${this._colourFields(f)}
         <label>Drejning</label><select data-f="rotation">${[0, 90, 180, 270].map((r) => `<option value="${r}" ${rot === r ? "selected" : ""}>${r}°</option>`).join("")}${[0, 90, 180, 270].includes(rot) ? "" : `<option value="${rot}" selected>${rot}°</option>`}</select>
         <div class="row">
           <button data-act="rot-left">↺ 90°</button>
