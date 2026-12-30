@@ -4676,7 +4676,7 @@ class Renderer {
       <g pointer-events="none">${ordered.map((i) => i.svg).join("")}</g>
       <g pointer-events="none">${overhead.sort((a, b) => a.z - b.z || a.d - b.d).map((i) => i.svg).join("")}</g>
       <g>${this.lampHits3d()}</g>
-      <g pointer-events="none" style="paint-order:stroke" stroke="${night ? "rgba(20,24,34,.55)" : "rgba(255,255,255,.75)"}" stroke-width="5">${labels}</g>
+      <g pointer-events="none" style="paint-order:stroke" stroke="${night ? "rgba(20,24,34,.55)" : "rgba(255,255,255,.75)"}" stroke-width="${((this.c.label_size || 28) * 5) / 28}">${labels}</g>
     </svg>`;
   }
 
